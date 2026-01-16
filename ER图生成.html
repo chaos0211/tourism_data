@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>ER 图生成器（From SQL）</title>
+
+<script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+<style>
+  body {
+    margin: 0;
+    font-family: "Microsoft YaHei", sans-serif;
+    background: #f4f6f8;
+  }
+  #root {
+    display: flex;
+    height: 100vh;
+  }
+  .panel {
+    padding: 14px;
+    box-sizing: border-box;
+  }
+  .left {
+    width: 36%;
+    background: #fff;
+    border-right: 1px solid #ddd;
+  }
+  .right {
+    width: 64%;
+    overflow: auto;
+    background: #fafafa;
+  }
+  textarea {
+    width: 100%;
+    height: calc(100% - 50px);
+    resize: none;
+    font-family: Consolas, monospace;
+    font-size: 13px;
+  }
+  button {
+    margin-top: 8px;
+    padding: 8px 16px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+</style>
+</head>
+
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+
+/* ========= SQL 解析 ========= */
+function parseSQL(sql) {
+  const tables = {};
+  const fks = [];
+
+  const createTableRegex = /CREATE TABLE\s+`?(\w+)`?\s*\(([\s\S]*?)\)\s*[^;]*;/gi;
+  let match;
+
+  while ((match = createTableRegex.exec(sql))) {
+    const table = match[1];
+    const body = match[2];
+
+    const columns = [];
+
+    // 逐行解析列：支持 `col` / col 两种写法，忽略主键、索引、约束等声明行
+    body.split("\n").forEach(raw => {
+      let line = raw.trim().replace(/,$/, "");
+      if (!line) return;
+
+      // 跳过约束/索引行
+      const upper = line.toUpperCase();
+      if (
+        upper.startsWith("PRIMARY KEY") ||
+        upper.startsWith("UNIQUE KEY") ||
+        upper.startsWith("KEY ") ||
+        upper.startsWith("INDEX ") ||
+        upper.startsWith("CONSTRAINT") ||
+        upper.startsWith("FOREIGN KEY")
+      ) {
+        return;
+      }
+
+      // 列名提取：`name` type ...  或  name type ...
+      const colMatch = line.match(/^`?(\w+)`?\s+.+$/);
+      if (colMatch) columns.push(colMatch[1]);
+    });
+
+    // 外键解析：允许 CONSTRAINT ... FOREIGN KEY (...) REFERENCES ... (...)（可有无反引号）
+    const fkRegex = /FOREIGN KEY\s*\(\s*`?(\w+)`?\s*\)\s*REFERENCES\s+`?(\w+)`?\s*\(\s*`?(\w+)`?\s*\)/gi;
+    let fkM;
+    while ((fkM = fkRegex.exec(body))) {
+      fks.push({
+        fromTable: table,
+        fromCol: fkM[1],
+        toTable: fkM[2],
+        toCol: fkM[3]
+      });
+    }
+
+    tables[table] = columns;
+  }
+
+  return { tables, fks };
+}
+
+/* ========= ER 图组件 ========= */
+function ERDiagram({ schema }) {
+  const tableNames = Object.keys(schema.tables);
+
+  const boxW = 200;
+  const rowH = 18;
+  const boxGapX = 260;
+  const boxGapY = 160;
+
+  // 简单分层（被依赖的在上）
+  const levels = {};
+  tableNames.forEach(t => levels[t] = 0);
+  schema.fks.forEach(fk => {
+    levels[fk.fromTable] = Math.max(
+      levels[fk.fromTable],
+      (levels[fk.toTable] || 0) + 1
+    );
+  });
+
+  const grouped = {};
+  Object.entries(levels).forEach(([t, l]) => {
+    grouped[l] = grouped[l] || [];
+    grouped[l].push(t);
+  });
+
+  const positions = {};
+  Object.entries(grouped).forEach(([level, tables]) => {
+    tables.forEach((t, i) => {
+      positions[t] = {
+        x: 60 + level * boxGapX,
+        y: 40 + i * boxGapY
+      };
+    });
+  });
+
+  const maxLevel = Math.max(0, ...Object.values(levels));
+  const svgH = 120 + Math.max(...Object.values(grouped).map(arr => arr.length)) * boxGapY;
+
+  return (
+    <svg width="1400" height={Math.max(900, svgH)}>
+      {/* 关系线 */}
+      {schema.fks.map((fk, i) => {
+        const from = positions[fk.fromTable];
+        const to = positions[fk.toTable];
+        if (!from || !to) return null;
+
+        return (
+          <g key={i}>
+            <line
+              x1={from.x}
+              y1={from.y + 30}
+              x2={to.x + boxW}
+              y2={to.y + 30}
+              stroke="#000"
+            />
+            <text x={from.x - 10} y={from.y + 25} fontSize="12">N</text>
+            <text x={to.x + boxW + 4} y={to.y + 25} fontSize="12">1</text>
+          </g>
+        );
+      })}
+
+      {/* 表 */}
+      {tableNames.map(t => {
+        const pos = positions[t];
+        const cols = schema.tables[t];
+        const h = 28 + cols.length * rowH;
+
+        return (
+          <g key={t}>
+            <rect
+              x={pos.x}
+              y={pos.y}
+              width={boxW}
+              height={h}
+              fill="#fff"
+              stroke="#000"
+            />
+            <rect
+              x={pos.x}
+              y={pos.y}
+              width={boxW}
+              height="26"
+              fill="#eee"
+              stroke="#000"
+            />
+            <text
+              x={pos.x + boxW / 2}
+              y={pos.y + 18}
+              textAnchor="middle"
+              fontWeight="bold"
+            >
+              {t}
+            </text>
+            {cols.map((c, i) => (
+              <text
+                key={c}
+                x={pos.x + 8}
+                y={pos.y + 44 + i * rowH}
+                fontSize="12"
+              >
+                {c}
+              </text>
+            ))}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+/* ========= 主页面 ========= */
+function App() {
+  const [sql, setSql] = React.useState("");
+  const [schema, setSchema] = React.useState(null);
+  const [info, setInfo] = React.useState("");
+
+  return (
+    <>
+      <div className="panel left">
+        <h3>SQL（CREATE TABLE）</h3>
+        <textarea
+          value={sql}
+          onChange={e => setSql(e.target.value)}
+          placeholder="粘贴 init.sql（只需 CREATE TABLE 部分）"
+        />
+        <button
+          onClick={() => {
+            const s = parseSQL(sql);
+            setSchema(s);
+            setInfo(`解析完成：${Object.keys(s.tables).length} 张表，${s.fks.length} 条外键关系`);
+          }}
+        >
+          生成 ER 图
+        </button>
+        <div style={{ marginTop: 8, fontSize: 13, color: "#333" }}>{info}</div>
+      </div>
+
+      <div className="panel right">
+        {schema ? <ERDiagram schema={schema} /> : <p>等待生成…</p>}
+      </div>
+    </>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+
+</script>
+</body>
+</html>

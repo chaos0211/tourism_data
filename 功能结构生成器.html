@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>系统功能结构图生成器</title>
+  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    body { display:flex; justify-content:center; align-items:center; min-height:100vh; margin:0; background:#f5f6f7; }
+    #root { background:#fff; padding:18px; box-shadow:0 4px 10px rgba(0,0,0,.08); border-radius:10px; }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+  const FunctionStructureDiagram = () => {
+    // ======= 只改这里（按你的项目换字） =======
+    const data = {
+      title: "中小餐饮连锁门店会员注册与积分系统",
+      left: {
+        label: "会员端",
+        items: ["用户登录注册", "仪表盘", "个人资料管理", "积分记录", "积分兑换", "消费记录"]
+      },
+      right: {
+        label: "管理员端",
+        items: ["管理员登录注册", "仪表盘", "会员管理", "消费记录", "积分兑换管理", "数据统计"]
+      }
+    };
+    // =========================================
+
+    const cfg = {
+      width: 1150,
+      height: 420,
+
+      // 顶部系统框
+      topBoxW: 300,
+      topBoxH: 46,
+      topBoxY: 20,
+
+      // 中间分叉水平线
+      trunkY: 105,
+
+      // 左右“用户/管理员”框
+      midBoxW: 110,
+      midBoxH: 40,
+      midBoxY: 130,
+      sideGap: 160, // 左右两端中心距离
+
+      // 底部竖条功能块
+      leafW: 30,
+      leafH: 160,
+      leafY: 210,
+      leafGap: 14,
+
+      // 线条样式
+      stroke: "#000",
+      strokeW: 1.4,
+      rectStrokeW: 1.6,
+      font: "sans-serif",
+    };
+
+    const cx = cfg.width / 2;
+    const topBoxX = cx - cfg.topBoxW / 2;
+
+    const leftCx = cx - cfg.sideGap;
+    const rightCx = cx + cfg.sideGap;
+
+    const leftMidX = leftCx - cfg.midBoxW / 2;
+    const rightMidX = rightCx - cfg.midBoxW / 2;
+
+    function verticalTextLines(text) {
+      // 竖排：逐字一行（中文效果最像你给的参考图）
+      return Array.from(text);
+    }
+
+    function LeafGroup({ centerX, items }) {
+      const n = items.length;
+      const totalW = n * cfg.leafW + (n - 1) * cfg.leafGap;
+      const startX = centerX - totalW / 2;
+
+      // 叶子顶端“总线”Y（你参考图里那条水平线）
+      const railY = cfg.leafY - 22;
+
+      return (
+        <g>
+          {/* 水平“总线” */}
+          {(() => {
+            const firstDropX = startX + cfg.leafW / 2;
+            const lastDropX  = startX + (n - 1) * (cfg.leafW + cfg.leafGap) + cfg.leafW / 2;
+            return (
+              <line
+                x1={firstDropX} y1={railY}
+                x2={lastDropX}  y2={railY}
+                stroke={cfg.stroke} strokeWidth={cfg.strokeW}
+              />
+            );
+          })()}
+
+          {items.map((t, i) => {
+            const x = startX + i * (cfg.leafW + cfg.leafGap);
+            const rectX = x;
+            const rectY = cfg.leafY;
+
+            // 从总线到每个竖条的连接线（下拉一小段）
+            const dropX = rectX + cfg.leafW / 2;
+
+            const lines = verticalTextLines(t);
+            const lineGap = 14;
+            const textStartY = rectY + 26;
+
+            return (
+              <g key={i}>
+                <line
+                  x1={dropX} y1={railY}
+                  x2={dropX} y2={rectY}
+                  stroke={cfg.stroke} strokeWidth={cfg.strokeW}
+                />
+                <rect
+                  x={rectX} y={rectY}
+                  width={cfg.leafW} height={cfg.leafH}
+                  fill="white"
+                  stroke={cfg.stroke}
+                  strokeWidth={cfg.rectStrokeW}
+                />
+                <text
+                  x={rectX + cfg.leafW / 2}
+                  y={textStartY}
+                  textAnchor="middle"
+                  fontSize="13"
+                  fontFamily={cfg.font}
+                >
+                  {lines.map((ch, idx) => (
+                    <tspan key={idx} x={rectX + cfg.leafW / 2} dy={idx === 0 ? 0 : lineGap}>
+                      {ch}
+                    </tspan>
+                  ))}
+                </text>
+              </g>
+            );
+          })}
+        </g>
+      );
+    }
+
+    return (
+      <svg
+        width={cfg.width}
+        height={cfg.height}
+        viewBox={`0 0 ${cfg.width} ${cfg.height}`}
+        style={{ fontFamily: cfg.font }}
+      >
+        {/* 顶部系统名称框 */}
+        <rect
+          x={topBoxX}
+          y={cfg.topBoxY}
+          width={cfg.topBoxW}
+          height={cfg.topBoxH}
+          fill="white"
+          stroke={cfg.stroke}
+          strokeWidth={cfg.rectStrokeW}
+        />
+        <text
+          x={cx}
+          y={cfg.topBoxY + cfg.topBoxH / 2}
+          dy="0.35em"
+          textAnchor="middle"
+          fontSize="16"
+        >
+          {data.title}
+        </text>
+
+        {/* 从顶框向下的主干线 */}
+        <line
+          x1={cx}
+          y1={cfg.topBoxY + cfg.topBoxH}
+          x2={cx}
+          y2={cfg.trunkY}
+          stroke={cfg.stroke}
+          strokeWidth={cfg.strokeW}
+        />
+
+        {/* 分叉水平线 */}
+        <line
+          x1={leftCx}
+          y1={cfg.trunkY}
+          x2={rightCx}
+          y2={cfg.trunkY}
+          stroke={cfg.stroke}
+          strokeWidth={cfg.strokeW}
+        />
+
+        {/* 左右中间框连接线 */}
+        <line
+          x1={leftCx} y1={cfg.trunkY}
+          x2={leftCx} y2={cfg.midBoxY}
+          stroke={cfg.stroke} strokeWidth={cfg.strokeW}
+        />
+        <line
+          x1={rightCx} y1={cfg.trunkY}
+          x2={rightCx} y2={cfg.midBoxY}
+          stroke={cfg.stroke} strokeWidth={cfg.strokeW}
+        />
+
+        {/* 左中间框 */}
+        <rect
+          x={leftMidX}
+          y={cfg.midBoxY}
+          width={cfg.midBoxW}
+          height={cfg.midBoxH}
+          fill="white"
+          stroke={cfg.stroke}
+          strokeWidth={cfg.rectStrokeW}
+        />
+        <text x={leftCx} y={cfg.midBoxY + cfg.midBoxH/2} dy="0.35em" textAnchor="middle" fontSize="14">
+          {data.left.label}
+        </text>
+
+        {/* 右中间框 */}
+        <rect
+          x={rightMidX}
+          y={cfg.midBoxY}
+          width={cfg.midBoxW}
+          height={cfg.midBoxH}
+          fill="white"
+          stroke={cfg.stroke}
+          strokeWidth={cfg.rectStrokeW}
+        />
+        <text x={rightCx} y={cfg.midBoxY + cfg.midBoxH/2} dy="0.35em" textAnchor="middle" fontSize="14">
+          {data.right.label}
+        </text>
+
+        {/* 从中间框到下方“总线”的竖线 */}
+        <line
+          x1={leftCx}
+          y1={cfg.midBoxY + cfg.midBoxH}
+          x2={leftCx}
+          y2={cfg.leafY - 22}
+          stroke={cfg.stroke}
+          strokeWidth={cfg.strokeW}
+        />
+        <line
+          x1={rightCx}
+          y1={cfg.midBoxY + cfg.midBoxH}
+          x2={rightCx}
+          y2={cfg.leafY - 22}
+          stroke={cfg.stroke}
+          strokeWidth={cfg.strokeW}
+        />
+
+        {/* 叶子组：左/右 */}
+        <LeafGroup centerX={leftCx} items={data.left.items} />
+        <LeafGroup centerX={rightCx} items={data.right.items} />
+      </svg>
+    );
+  };
+
+  const root = ReactDOM.createRoot(document.getElementById("root"));
+  root.render(<FunctionStructureDiagram />);
+</script>
+</body>
+</html>

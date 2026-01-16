@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>活动图在线生成器</title>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <style>
+        body { margin: 0; font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif; display: flex; height: 100vh; background: #f0f2f5; }
+        #app { display: flex; width: 100%; height: 100%; }
+
+        /* 侧边栏配置 */
+        .sidebar { width: 380px; background: #ffffff; border-right: 1px solid #dcdfe6; padding: 20px; overflow-y: auto; box-shadow: 2px 0 8px rgba(0,0,0,0.05); }
+        .sidebar h3 { font-size: 18px; margin-bottom: 20px; color: #303133; border-bottom: 2px solid #409eff; padding-bottom: 10px; }
+        .node-card { background: #fafafa; border: 1px solid #ebeef5; border-radius: 6px; padding: 12px; margin-bottom: 15px; }
+        .node-card:hover { border-color: #409eff; }
+        .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-weight: bold; font-size: 14px; }
+
+        /* 表单样式 */
+        .form-item { margin-bottom: 8px; display: flex; align-items: center; }
+        .form-item label { width: 70px; font-size: 12px; color: #606266; }
+        .form-item input, .form-item select { flex: 1; padding: 5px; border: 1px solid #dcdfe6; border-radius: 4px; outline: none; }
+
+        /* 按钮 */
+        .btn-group { margin-bottom: 20px; display: flex; gap: 10px; }
+        .btn { cursor: pointer; border: none; border-radius: 4px; padding: 8px 15px; font-size: 13px; transition: 0.3s; }
+        .btn-add { background: #409eff; color: white; flex: 1; }
+        .btn-del { background: #ff4949; color: white; padding: 2px 8px; }
+
+        /* 右侧预览区 */
+        .main-content { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 40px; overflow: auto; }
+        .canvas-container { background: #ffffff; border: 1px solid #999; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+
+        .hint { margin-top: 15px; font-size: 12px; color: #909399; text-align: center; }
+    </style>
+</head>
+<body>
+
+<div id="app">
+    <div class="sidebar">
+        <h3>流程节点配置</h3>
+        <div class="btn-group">
+            <button class="btn btn-add" @click="addNode('rect')">+ 流程块</button>
+            <button class="btn btn-add" @click="addNode('arrow')">+ 连接线</button>
+        </div>
+
+        <div v-for="(node, index) in nodes" :key="index" class="node-card">
+            <div class="card-header">
+                <span>#{{index + 1}} {{getTypeLabel(node.type)}}</span>
+                <button class="btn btn-del" @click="removeNode(index)">删除</button>
+            </div>
+
+            <div class="form-item">
+                <label>类型</label>
+                <select v-model="node.type">
+                    <option value="start">开始(黑圆)</option>
+                    <option value="end">结束(双圆)</option>
+                    <option value="rect">矩形(处理)</option>
+                    <option value="diamond">菱形(判断)</option>
+                    <option value="text">纯文本</option>
+                    <option value="arrow">连接箭头</option>
+                </select>
+            </div>
+
+            <template v-if="node.type !== 'arrow'">
+                <div class="form-item"><label>坐标 X</label><input type="number" v-model.number="node.x"></div>
+                <div class="form-item"><label>坐标 Y</label><input type="number" v-model.number="node.y"></div>
+                <div v-if="['rect','diamond'].includes(node.type)" class="form-item">
+                    <label>尺寸 W/H</label>
+                    <input type="number" v-model.number="node.w" style="margin-right:5px">
+                    <input type="number" v-model.number="node.h">
+                </div>
+                <div v-if="!['start','end'].includes(node.type)" class="form-item">
+                    <label>文本内容</label>
+                    <input v-model="node.text">
+                </div>
+            </template>
+
+            <template v-else>
+                <div class="form-item">
+                    <label>线型</label>
+                    <select v-model="node.lineStyle">
+                        <option value="solid">实线</option>
+                        <option value="dashed">虚线</option>
+                    </select>
+                </div>
+                <div class="form-item">
+                    <label>路径点</label>
+                    <input v-model="node.points" placeholder="x1,y1 x2,y2 ...">
+                </div>
+                <div class="form-item">
+                    <label>旁注文字</label>
+                    <input v-model="node.text">
+                </div>
+                <div class="form-item">
+                    <label>注记坐标</label>
+                    <input type="number" v-model.number="node.tx" style="margin-right:5px">
+                    <input type="number" v-model.number="node.ty">
+                </div>
+            </template>
+        </div>
+        <div class="hint">坐标系原点为左上角 (0,0)</div>
+    </div>
+
+    <div class="main-content">
+        <svg class="canvas-container" width="600" height="800" viewBox="0 0 600 800">
+            <defs>
+                <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto">
+                    <path d="M0,0 L10,5 L0,10 L2,5 Z" fill="black" />
+                </marker>
+            </defs>
+
+            <g v-for="node in nodes">
+                <circle v-if="node.type === 'start'" :cx="node.x" :cy="node.y" r="20" fill="black" />
+
+                <g v-if="node.type === 'end'">
+                    <circle :cx="node.x" :cy="node.y" r="20" fill="none" stroke="black" stroke-width="1.5" />
+                    <circle :cx="node.x" :cy="node.y" r="14" fill="black" />
+                </g>
+
+                <rect v-if="node.type === 'rect'"
+                    :x="node.x - node.w/2" :y="node.y" :width="node.w" :height="node.h"
+                    rx="10" fill="none" stroke="black" stroke-width="1.5" />
+
+                <polygon v-if="node.type === 'diamond'"
+                    :points="`${node.x},${node.y} ${node.x+node.w/2},${node.y+node.h/2} ${node.x},${node.y+node.h} ${node.x-node.w/2},${node.y+node.h/2}`"
+                    fill="none" stroke="black" stroke-width="1.5" />
+
+                <text v-if="['rect','diamond','text'].includes(node.type)"
+                    :x="node.x" :y="node.type === 'text' ? node.y : node.y + node.h/2"
+                    text-anchor="middle" dominant-baseline="middle" font-size="16" fill="black">
+                    <template v-if="node.text.includes('\n')">
+                        <tspan v-for="(line, i) in node.text.split('\n')" :x="node.x" :dy="i === 0 ? '-0.4em' : '1.2em'">{{line}}</tspan>
+                    </template>
+                    <template v-else>{{node.text}}</template>
+                </text>
+
+                <g v-if="node.type === 'arrow'">
+                    <template v-for="(seg, si) in getArrowSegments(node)" :key="si">
+                        <polyline
+                          :points="seg.points"
+                          fill="none"
+                          stroke="black"
+                          stroke-width="1.5"
+                          :marker-end="seg.markerEnd ? 'url(#arrow)' : ''"
+                          :stroke-dasharray="seg.strokeDasharray || ''"
+                        />
+                    </template>
+                    <text :x="node.tx" :y="node.ty" font-size="14" text-anchor="middle" fill="black">{{node.text}}</text>
+                </g>
+            </g>
+        </svg>
+    </div>
+</div>
+
+<script>
+    const { createApp } = Vue;
+
+    createApp({
+        data() {
+            return {
+                // 初始化符合图片内容的数据
+                nodes: [
+                    { type: 'start', x: 300, y: 50 },
+                    { type: 'arrow', points: '300,70 300,120', text: '', tx: 0, ty: 0, lineStyle: 'solid' },
+
+                    { type: 'rect', x: 300, y: 120, w: 180, h: 60, text: '景点信息管理' },
+                    { type: 'arrow', points: '300,180 300,230', text: '', tx: 0, ty: 0, lineStyle: 'solid' },
+
+                    { type: 'rect', x: 300, y: 230, w: 180, h: 60, text: '对景点信息进行\n增删改' },
+                    { type: 'arrow', points: '300,290 300,340', text: '', tx: 0, ty: 0, lineStyle: 'solid' },
+
+                    { type: 'diamond', x: 300, y: 340, w: 120, h: 80, text: '' },
+
+                    // 向下的箭头（正确）
+                    { type: 'arrow', points: '300,420 300,520', text: '填写正确', tx: 300, ty: 470, lineStyle: 'dashed' },
+                    { type: 'rect', x: 300, y: 520, w: 180, h: 60, text: '景点信息更新' },
+                    { type: 'arrow', points: '300,580 300,640', text: '', tx: 0, ty: 0, lineStyle: 'solid' },
+                    { type: 'end', x: 300, y: 660 },
+
+                    // 回溯箭头（错误）
+                    { type: 'arrow', points: '360,380 440,380 440,260 390,260', text: '信息填写错误', tx: 440, ty: 330, lineStyle: 'solid' },
+                ]
+            }
+        },
+        methods: {
+            getArrowSegments(node) {
+                // 线型说明：
+                // - solid：整条线为实线
+                // - dashed：实现“中间断开”的效果（像 -文字-> ），而不是整条线都变成 ----。
+                //   规则：
+                //   1) 支持多段折线：在距离旁注文字(tx,ty)最近的那一段上做“中间断开”。
+                //   2) 仅对水平/垂直段做断开；若该段不是水平/垂直，则退化为常规虚线。
+
+                const style = (node.lineStyle || 'solid');
+                const ptsStr = (node.points || '').trim();
+                if (!ptsStr) {
+                    return [{ points: '', markerEnd: true }];
+                }
+
+                const pairs = ptsStr.split(/\s+/).map(p => p.split(',').map(Number));
+                const pts = pairs
+                    .filter(p => p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]))
+                    .map(([x, y]) => ({ x, y }));
+
+                if (pts.length < 2) {
+                    return [{ points: ptsStr, markerEnd: true }];
+                }
+
+                // solid：一段到底
+                if (style !== 'dashed') {
+                    return [{ points: ptsStr, markerEnd: true }];
+                }
+
+                // dashed：默认在“最靠近旁注文字的位置”那一段做中间断开
+                const hasLabelPoint = Number.isFinite(node.tx) && Number.isFinite(node.ty) && (node.tx !== 0 || node.ty !== 0);
+                const labelPoint = hasLabelPoint ? { x: node.tx, y: node.ty } : null;
+
+                function distPointToSegment(p, a, b) {
+                    // 返回点p到线段ab的距离平方
+                    const vx = b.x - a.x;
+                    const vy = b.y - a.y;
+                    const wx = p.x - a.x;
+                    const wy = p.y - a.y;
+                    const c1 = vx * wx + vy * wy;
+                    if (c1 <= 0) return (p.x - a.x) ** 2 + (p.y - a.y) ** 2;
+                    const c2 = vx * vx + vy * vy;
+                    if (c2 <= c1) return (p.x - b.x) ** 2 + (p.y - b.y) ** 2;
+                    const t = c1 / c2;
+                    const px = a.x + t * vx;
+                    const py = a.y + t * vy;
+                    return (p.x - px) ** 2 + (p.y - py) ** 2;
+                }
+
+                // 选择要断开的段：
+                // - 有旁注坐标：选距离旁注最近的段
+                // - 无旁注坐标：选整条路径的中间段
+                let breakSegIndex = 0;
+                if (labelPoint) {
+                    let best = Infinity;
+                    for (let i = 0; i < pts.length - 1; i++) {
+                        const d = distPointToSegment(labelPoint, pts[i], pts[i + 1]);
+                        if (d < best) {
+                            best = d;
+                            breakSegIndex = i;
+                        }
+                    }
+                } else {
+                    breakSegIndex = Math.floor((pts.length - 2) / 2);
+                }
+
+                // 断开间隙长度（越大中间空白越明显）
+                // 这里加大一点，避免看起来像“实线”
+                const gap = 52;
+                const half = gap / 2;
+
+                function clamp(v, min, max) {
+                    return Math.max(min, Math.min(max, v));
+                }
+
+                function breakCenterOnSegment(label, a, b) {
+                    // 返回“断开中心点”在该段上的投影（仅用于水平/垂直段）
+                    if (a.x === b.x) {
+                        // 垂直：中心y取 label.y 投影到[a.y,b.y]
+                        const minY = Math.min(a.y, b.y);
+                        const maxY = Math.max(a.y, b.y);
+                        const cy = clamp(label.y, minY, maxY);
+                        return { x: a.x, y: cy };
+                    }
+                    // 水平：中心x取 label.x 投影到[a.x,b.x]
+                    const minX = Math.min(a.x, b.x);
+                    const maxX = Math.max(a.x, b.x);
+                    const cx = clamp(label.x, minX, maxX);
+                    return { x: cx, y: a.y };
+                }
+
+                const segments = [];
+
+                // 如果要断开的那段不是水平/垂直，则退化：整条线使用常规虚线
+                const a0 = pts[breakSegIndex];
+                const b0 = pts[breakSegIndex + 1];
+                const isAxisAligned = (a0.x === b0.x && a0.y !== b0.y) || (a0.y === b0.y && a0.x !== b0.x);
+
+                if (!isAxisAligned) {
+                    return [{ points: ptsStr, markerEnd: true, strokeDasharray: '6,6' }];
+                }
+
+                // 逐段输出：
+                // - 非断开段：原样连线（实线）
+                // - 断开段：拆成两段，中间留空
+                for (let i = 0; i < pts.length - 1; i++) {
+                    const a = pts[i];
+                    const b = pts[i + 1];
+
+                    // 默认这一段是否是最后一段（用于箭头）
+                    const isLastOriginalSeg = (i === pts.length - 2);
+
+                    if (i !== breakSegIndex) {
+                        segments.push({
+                            points: `${a.x},${a.y} ${b.x},${b.y}`,
+                            markerEnd: isLastOriginalSeg
+                        });
+                        continue;
+                    }
+
+                    // 对选中的断开段做“文字附近断开”
+                    // 有旁注坐标时：断开中心对齐旁注投影位置，确保看得出“中间断开”
+                    // 无旁注坐标时：退化为该段中点断开
+                    const center = labelPoint ? breakCenterOnSegment(labelPoint, a, b) : {
+                        x: (a.x + b.x) / 2,
+                        y: (a.y + b.y) / 2
+                    };
+
+                    if (a.x === b.x) {
+                        // 垂直段：在 center.y 周围留空
+                        const minY = Math.min(a.y, b.y);
+                        const maxY = Math.max(a.y, b.y);
+                        const yA = clamp(center.y - half, minY, maxY);
+                        const yB = clamp(center.y + half, minY, maxY);
+
+                        // 如果段太短导致yA/yB重合，则稍微缩小gap
+                        if (Math.abs(yB - yA) < 10) {
+                            const yA2 = clamp(center.y - 8, minY, maxY);
+                            const yB2 = clamp(center.y + 8, minY, maxY);
+                            segments.push({ points: `${a.x},${a.y} ${a.x},${yA2}`, markerEnd: false });
+                            segments.push({ points: `${b.x},${yB2} ${b.x},${b.y}`, markerEnd: isLastOriginalSeg });
+                        } else {
+                            segments.push({ points: `${a.x},${a.y} ${a.x},${yA}`, markerEnd: false });
+                            segments.push({ points: `${b.x},${yB} ${b.x},${b.y}`, markerEnd: isLastOriginalSeg });
+                        }
+                    } else {
+                        // 水平段：在 center.x 周围留空
+                        const minX = Math.min(a.x, b.x);
+                        const maxX = Math.max(a.x, b.x);
+                        const xA = clamp(center.x - half, minX, maxX);
+                        const xB = clamp(center.x + half, minX, maxX);
+
+                        if (Math.abs(xB - xA) < 10) {
+                            const xA2 = clamp(center.x - 8, minX, maxX);
+                            const xB2 = clamp(center.x + 8, minX, maxX);
+                            segments.push({ points: `${a.x},${a.y} ${xA2},${a.y}`, markerEnd: false });
+                            segments.push({ points: `${xB2},${b.y} ${b.x},${b.y}`, markerEnd: isLastOriginalSeg });
+                        } else {
+                            segments.push({ points: `${a.x},${a.y} ${xA},${a.y}`, markerEnd: false });
+                            segments.push({ points: `${xB},${b.y} ${b.x},${b.y}`, markerEnd: isLastOriginalSeg });
+                        }
+                    }
+                }
+
+                return segments;
+            },
+            addNode(kind) {
+                if(kind === 'rect') {
+                    this.nodes.push({ type: 'rect', x: 300, y: 400, w: 150, h: 50, text: '新步骤' });
+                } else {
+                    this.nodes.push({ type: 'arrow', points: '300,400 300,450', text: '旁注', tx: 310, ty: 425, lineStyle: 'solid' });
+                }
+            },
+            removeNode(index) {
+                this.nodes.splice(index, 1);
+            },
+            getTypeLabel(type) {
+                const labels = {
+                    start: '开始', end: '结束', rect: '流程块',
+                    diamond: '判断', text: '文本', arrow: '连接线'
+                };
+                return labels[type] || '组件';
+            }
+        }
+    }).mount('#app')
+</script>
+
+</body>
+</html>

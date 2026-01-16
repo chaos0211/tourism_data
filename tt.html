@@ -1,0 +1,1347 @@
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>城市热度分析模块</title>
+    <script src="https://res.gemcoder.com/js/reload.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link
+      href="https://cdn.bootcdn.net/ajax/libs/font-awesome/6.4.0/css/all.min.css"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.bootcdn.net/ajax/libs/echarts/5.4.3/echarts.min.js"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              primary: '#165DFF',
+              secondary: '#36CFC9',
+              warning: '#FF7D00',
+              danger: '#F53F3F',
+              success: '#00B42A',
+              dark: '#1D2129',
+              'dark-2': '#4E5969',
+              'light-1': '#F2F3F5',
+              'light-2': '#E5E6EB',
+              'light-3': '#C9CDD4',
+              'heat-1': '#FFF7E8',
+              'heat-2': '#FFE0B2',
+              'heat-3': '#FFC107',
+              'heat-4': '#FF9800',
+              'heat-5': '#FF5722'
+            },
+            fontFamily: {
+              inter: ['Inter', 'system-ui', 'sans-serif']
+            },
+            spacing: {
+              '7': '1.75rem',
+              '14': '3.5rem',
+              '28': '7rem',
+              '36': '9rem'
+            },
+            boxShadow: {
+              'card': '0 2px 8px 0 rgba(0, 0, 0, 0.08)',
+              'card-hover': '0 4px 16px 0 rgba(0, 0, 0, 0.12)'
+            }
+          }
+        }
+      };
+    </script>
+    <style type="text/tailwindcss">
+      @layer utilities {
+          .content-auto {
+              content-visibility: auto;
+          }
+          .text-shadow {
+              text-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+          }
+          .transition-bg {
+              transition: background-color 0.3s ease;
+          }
+          .transition-transform {
+              transition: transform 0.3s ease;
+          }
+          .scrollbar-hide::-webkit-scrollbar {
+              display: none;
+          }
+          .scrollbar-hide {
+              -ms-overflow-style: none;
+              scrollbar-width: none;
+          }
+          .card-hover-effect {
+              @apply transition-all duration-300 hover:shadow-card-hover hover:-translate-y-1;
+          }
+          .gradient-bg {
+              background: linear-gradient(135deg, #165DFF 0%, #0A3CA0 100%);
+          }
+      }
+    </style>
+  </head>
+  <body class="bg-gray-50 font-inter text-dark min-h-screen flex flex-col">
+    <!-- [MODULE] a1b_主内容区域 -->
+    <main class="flex-1 container mx-auto px-4 py-6 md:px-6 md:py-8">
+      <!-- [MODULE] c2d_城市热度分析页面 -->
+      <div id="city-heat-analysis-page" class="space-y-8">
+        <!-- [MODULE] d3e_城市热度分析页面:页面标题 -->
+        <div
+          class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-2"
+        >
+          <div>
+            <h1 class="text-[clamp(1.5rem,3vw,2.5rem)] font-bold text-dark">
+              城市热度分析
+            </h1>
+            <p class="text-dark-2 mt-1">
+              全国旅游热点空间分布与城市旅游吸引力差异分析
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-3">
+            <button
+              class="flex items-center gap-2 px-4 py-2 bg-white border border-light-2 rounded-lg text-dark-2 hover:bg-light-1 transition-bg"
+            >
+              <i class="fas fa-calendar-alt"> </i>
+              <span> 最近30天 </span>
+            </button>
+            <button
+              class="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 transition-bg"
+            >
+              <i class="fas fa-download"> </i>
+              <span> 导出报告 </span>
+            </button>
+          </div>
+        </div>
+        <!-- [/MODULE] d3e_城市热度分析页面:页面标题 -- 包含页面标题、时间筛选按钮和导出报告按钮 -->
+        <!-- [MODULE] e4f_城市热度分析页面:总览指标区 -->
+        <div
+          class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6"
+        >
+          <div class="bg-white rounded-xl shadow-card p-5 card-hover-effect">
+            <div class="flex justify-between items-start">
+              <div>
+                <p class="text-dark-2 text-sm">纳入分析的城市数量</p>
+                <h3 class="text-3xl font-bold mt-1">342</h3>
+                <p class="text-success text-sm mt-2 flex items-center">
+                  <i class="fas fa-arrow-up mr-1"> </i>
+                  12个城市
+                  <span class="text-dark-2 ml-1"> 较上月 </span>
+                </p>
+              </div>
+              <div
+                class="w-12 h-12 rounded-full bg-blue-50 flex items-center justify-center text-primary"
+              >
+                <i class="fas fa-city text-xl"> </i>
+              </div>
+            </div>
+          </div>
+          <div class="bg-white rounded-xl shadow-card p-5 card-hover-effect">
+            <div class="flex justify-between items-start">
+              <div>
+                <p class="text-dark-2 text-sm">高热度景点总数</p>
+                <h3 class="text-3xl font-bold mt-1">2,846</h3>
+                <p class="text-success text-sm mt-2 flex items-center">
+                  <i class="fas fa-arrow-up mr-1"> </i>
+                  8.2%
+                  <span class="text-dark-2 ml-1"> 较上月 </span>
+                </p>
+              </div>
+              <div
+                class="w-12 h-12 rounded-full bg-green-50 flex items-center justify-center text-success"
+              >
+                <i class="fas fa-map-marker-alt text-xl"> </i>
+              </div>
+            </div>
+          </div>
+          <div class="bg-white rounded-xl shadow-card p-5 card-hover-effect">
+            <div class="flex justify-between items-start">
+              <div>
+                <p class="text-dark-2 text-sm">全国评论总量</p>
+                <h3 class="text-3xl font-bold mt-1">14.2M</h3>
+                <p class="text-success text-sm mt-2 flex items-center">
+                  <i class="fas fa-arrow-up mr-1"> </i>
+                  15.7%
+                  <span class="text-dark-2 ml-1"> 较上月 </span>
+                </p>
+              </div>
+              <div
+                class="w-12 h-12 rounded-full bg-orange-50 flex items-center justify-center text-warning"
+              >
+                <i class="fas fa-comment-alt text-xl"> </i>
+              </div>
+            </div>
+          </div>
+          <div class="bg-white rounded-xl shadow-card p-5 card-hover-effect">
+            <div class="flex justify-between items-start">
+              <div>
+                <p class="text-dark-2 text-sm">平均城市热度指数</p>
+                <h3 class="text-3xl font-bold mt-1">76.4</h3>
+                <p class="text-danger text-sm mt-2 flex items-center">
+                  <i class="fas fa-arrow-down mr-1"> </i>
+                  1.2
+                  <span class="text-dark-2 ml-1"> 较上月 </span>
+                </p>
+              </div>
+              <div
+                class="w-12 h-12 rounded-full bg-purple-50 flex items-center justify-center text-purple-600"
+              >
+                <i class="fas fa-fire-alt text-xl"> </i>
+              </div>
+            </div>
+          </div>
+        </div>
+        <!-- [/MODULE] e4f_城市热度分析页面:总览指标区 -- 包含纳入分析的城市数量、高热度景点总数、全国评论总量和平均城市热度指数四个关键指标卡片 -->
+        <!-- [MODULE] f5g_城市热度分析页面:空间分布分析 -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <!-- [MODULE] g6h_城市热度分析页面:中国城市热度地图 -->
+          <div
+            class="lg:col-span-2 bg-white rounded-xl shadow-card p-5 overflow-hidden"
+          >
+            <div
+              class="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4"
+            >
+              <div>
+                <h2 class="text-xl font-bold">中国城市旅游热度地图</h2>
+                <p class="text-dark-2 text-sm">
+                  城市以热力色阶呈现综合热度水平，颜色越深表示热度越高
+                </p>
+              </div>
+              <div class="flex flex-wrap gap-3">
+                <div class="flex items-center gap-2">
+                  <div class="w-4 h-4 bg-heat-1 rounded-sm"></div>
+                  <span class="text-xs text-dark-2"> 低热度 </span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <div class="w-4 h-4 bg-heat-3 rounded-sm"></div>
+                  <span class="text-xs text-dark-2"> 中热度 </span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <div class="w-4 h-4 bg-heat-5 rounded-sm"></div>
+                  <span class="text-xs text-dark-2"> 高热度 </span>
+                </div>
+              </div>
+            </div>
+            <div
+              id="china-city-heat-map"
+              class="w-full h-[400px] md:h-[500px] rounded-lg overflow-hidden border border-light-2"
+            ></div>
+          </div>
+          <!-- [/MODULE] g6h_城市热度分析页面:中国城市热度地图 -- 展示全国城市旅游热度空间分布，城市以热力色阶呈现综合热度水平 -->
+          <!-- [MODULE] h7i_城市热度分析页面:城市热度排行榜 -->
+          <div class="bg-white rounded-xl shadow-card p-5">
+            <div class="flex items-center justify-between mb-6">
+              <div>
+                <h2 class="text-xl font-bold">城市热度排行榜</h2>
+                <p class="text-dark-2 text-sm">按综合热度指数排名的Top20城市</p>
+              </div>
+              <div class="relative">
+                <select
+                  class="appearance-none bg-light-1 border border-light-2 rounded-lg py-2 pl-3 pr-8 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
+                >
+                  <option>综合热度指数</option>
+                  <option>高热度景点数量</option>
+                  <option>评论总量</option>
+                  <option>平均评分</option>
+                </select>
+                <i
+                  class="fas fa-chevron-down absolute right-3 top-1/2 -translate-y-1/2 text-dark-2 text-xs pointer-events-none"
+                >
+                </i>
+              </div>
+            </div>
+            <div
+              class="space-y-4 max-h-[500px] overflow-y-auto pr-2 scrollbar-hide"
+            >
+              <!-- 排行榜项 - 前三名特殊样式 -->
+              <div
+                class="flex items-center gap-4 p-3 bg-primary/5 rounded-lg border border-primary/20"
+              >
+                <div
+                  class="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-white font-bold text-sm"
+                >
+                  1
+                </div>
+                <img
+                  src="https://design.gemcoder.com/staticResource/echoAiSystemImages/c0fbe7ae42639be0e7d5ec5c9b04ec02.png"
+                  alt="北京"
+                  class="w-12 h-12 rounded-full object-cover"
+                />
+                <div class="flex-1 min-w-0">
+                  <h3 class="font-bold text-sm truncate">北京</h3>
+                  <p class="text-xs text-dark-2 truncate">热度指数: 96.8</p>
+                </div>
+                <div class="text-right">
+                  <div class="font-bold flex items-center justify-end">
+                    <i class="fas fa-fire-alt text-warning mr-1"> </i>
+                    96.8
+                  </div>
+                  <div
+                    class="w-24 h-1 bg-light-2 rounded-full mt-1 overflow-hidden"
+                  >
+                    <div
+                      class="h-full bg-primary rounded-full"
+                      style="width: 96%"
+                    ></div>
+                  </div>
+                </div>
+              </div>
+              <div
+                class="flex items-center gap-4 p-3 bg-secondary/5 rounded-lg border border-secondary/20"
+              >
+                <div
+                  class="w-8 h-8 rounded-full bg-secondary flex items-center justify-center text-white font-bold text-sm"
+                >
+                  2
+                </div>
+                <img
+                  src="https://design.gemcoder.com/staticResource/echoAiSystemImages/e832ee38adc61748c51dd826e739dcaf.png"
+                  alt="上海"
+                  class="w-12 h-12 rounded-full object-cover"
+                />
+                <div class="flex-1 min-w-0">
+                  <h3 class="font-bold text-sm truncate">上海</h3>
+                  <p class="text-xs text-dark-2 truncate">热度指数: 94.5</p>
+                </div>
+                <div class="text-right">
+                  <div class="font-bold flex items-center justify-end">
+                    <i class="fas fa-fire-alt text-warning mr-1"> </i>
+                    94.5
+                  </div>
+                  <div
+                    class="w-24 h-1 bg-light-2 rounded-full mt-1 overflow-hidden"
+                  >
+                    <div
+                      class="h-full bg-secondary rounded-full"
+                      style="width: 94%"
+                    ></div>
+                  </div>
+                </div>
+              </div>
+              <div
+                class="flex items-center gap-4 p-3 bg-warning/5 rounded-lg border border-warning/20"
+              >
+                <div
+                  class="w-8 h-8 rounded-full bg-warning flex items-center justify-center text-white font-bold text-sm"
+                >
+                  3
+                </div>
+                <img
+                  src="https://design.gemcoder.com/staticResource/echoAiSystemImages/82bf33a3eed3c83bb49b29607af20ae8.png"
+                  alt="广州"
+                  class="w-12 h-12 rounded-full object-cover"
+                />
+                <div class="flex-1 min-w-0">
+                  <h3 class="font-bold text-sm truncate">广州</h3>
+                  <p class="text-xs text-dark-2 truncate">热度指数: 91.2</p>
+                </div>
+                <div class="text-right">
+                  <div class="font-bold flex items-center justify-end">
+                    <i class="fas fa-fire-alt text-warning mr-1"> </i>
+                    91.2
+                  </div>
+                  <div
+                    class="w-24 h-1 bg-light-2 rounded-full mt-1 overflow-hidden"
+                  >
+                    <div
+                      class="h-full bg-warning rounded-full"
+                      style="width: 91%"
+                    ></div>
+                  </div>
+                </div>
+              </div>
+              <!-- 排行榜项 - 4-20名 -->
+              <div
+                class="flex items-center gap-4 p-3 hover:bg-light-1 rounded-lg transition-bg cursor-pointer"
+              >
+                <div
+                  class="w-8 h-8 rounded-full bg-light-1 flex items-center justify-center text-dark-2 font-bold text-sm"
+                >
+                  4
+                </div>
+                <img
+                  src="https://design.gemcoder.com/staticResource/echoAiSystemImages/bdbffeadff6e2dda7475e38b74a39947.png"
+                  alt="深圳"
+                  class="w-12 h-12 rounded-full object-cover"
+                />
+                <div class="flex-1 min-w-0">
+                  <h3 class="font-bold text-sm truncate">深圳</h3>
+                  <p class="text-xs text-dark-2 truncate">热度指数: 88.7</p>
+                </div>
+                <div class="text-right">
+                  <div class="font-bold flex items-center justify-end">
+                    <i class="fas fa-fire-alt text-warning mr-1"> </i>
+                    88.7
+                  </div>
+                  <div
+                    class="w-24 h-1 bg-light-2 rounded-full mt-1 overflow-hidden"
+                  >
+                    <div
+                      class="h-full bg-heat-4 rounded-full"
+                      style="width: 88%"
+                    ></div>
+                  </div>
+                </div>
+              </div>
+              <div
+                class="flex items-center gap-4 p-3 hover:bg-light-1 rounded-lg transition-bg cursor-pointer"
+              >
+                <div
+                  class="w-8 h-8 rounded-full bg-light-1 flex items-center justify-center text-dark-2 font-bold text-sm"
+                >
+                  5
+                </div>
+                <img
+                  src="https://design.gemcoder.com/staticResource/echoAiSystemImages/5177188cb4fb3ebcac51e6651ac25117.png"
+                  alt="成都"
+                  class="w-12 h-12 rounded-full object-cover"
+                />
+                <div class="flex-1 min-w-0">
+                  <h3 class="font-bold text-sm truncate">成都</h3>
+                  <p class="text-xs text-dark-2 truncate">热度指数: 86.3</p>
+                </div>
+                <div class="text-right">
+                  <div class="font-bold flex items-center justify-end">
+                    <i class="fas fa-fire-alt text-warning mr-1"> </i>
+                    86.3
+                  </div>
+                  <div
+                    class="w-24 h-1 bg-light-2 rounded-full mt-1 overflow-hidden"
+                  >
+                    <div
+                      class="h-full bg-heat-4 rounded-full"
+                      style="width: 86%"
+                    ></div>
+                  </div>
+                </div>
+              </div>
+              <div
+                class="flex items-center gap-4 p-3 hover:bg-light-1 rounded-lg transition-bg cursor-pointer"
+              >
+                <div
+                  class="w-8 h-8 rounded-full bg-light-1 flex items-center justify-center text-dark-2 font-bold text-sm"
+                >
+                  6
+                </div>
+                <img
+                  src="https://design.gemcoder.com/staticResource/echoAiSystemImages/61129cf366ecea4e32a5ea9c32622ef7.png"
+                  alt="杭州"
+                  class="w-12 h-12 rounded-full object-cover"
+                />
+                <div class="flex-1 min-w-0">
+                  <h3 class="font-bold text-sm truncate">杭州</h3>
+                  <p class="text-xs text-dark-2 truncate">热度指数: 84.9</p>
+                </div>
+                <div class="text-right">
+                  <div class="font-bold flex items-center justify-end">
+                    <i class="fas fa-fire-alt text-warning mr-1"> </i>
+                    84.9
+                  </div>
+                  <div
+                    class="w-24 h-1 bg-light-2 rounded-full mt-1 overflow-hidden"
+                  >
+                    <div
+                      class="h-full bg-heat-4 rounded-full"
+                      style="width: 84%"
+                    ></div>
+                  </div>
+                </div>
+              </div>
+              <div
+                class="flex items-center gap-4 p-3 hover:bg-light-1 rounded-lg transition-bg cursor-pointer"
+              >
+                <div
+                  class="w-8 h-8 rounded-full bg-light-1 flex items-center justify-center text-dark-2 font-bold text-sm"
+                >
+                  7
+                </div>
+                <img
+                  src="https://design.gemcoder.com/staticResource/echoAiSystemImages/deec72748fe36b31e4c081ee26047e9b.png"
+                  alt="重庆"
+                  class="w-12 h-12 rounded-full object-cover"
+                />
+                <div class="flex-1 min-w-0">
+                  <h3 class="font-bold text-sm truncate">重庆</h3>
+                  <p class="text-xs text-dark-2 truncate">热度指数: 83.5</p>
+                </div>
+                <div class="text-right">
+                  <div class="font-bold flex items-center justify-end">
+                    <i class="fas fa-fire-alt text-warning mr-1"> </i>
+                    83.5
+                  </div>
+                  <div
+                    class="w-24 h-1 bg-light-2 rounded-full mt-1 overflow-hidden"
+                  >
+                    <div
+                      class="h-full bg-heat-4 rounded-full"
+                      style="width: 83%"
+                    ></div>
+                  </div>
+                </div>
+              </div>
+              <div
+                class="flex items-center gap-4 p-3 hover:bg-light-1 rounded-lg transition-bg cursor-pointer"
+              >
+                <div
+                  class="w-8 h-8 rounded-full bg-light-1 flex items-center justify-center text-dark-2 font-bold text-sm"
+                >
+                  8
+                </div>
+                <img
+                  src="https://design.gemcoder.com/staticResource/echoAiSystemImages/aff827f8eebae21fc199e3cb2f53413d.png"
+                  alt="西安"
+                  class="w-12 h-12 rounded-full object-cover"
+                />
+                <div class="flex-1 min-w-0">
+                  <h3 class="font-bold text-sm truncate">西安</h3>
+                  <p class="text-xs text-dark-2 truncate">热度指数: 82.1</p>
+                </div>
+                <div class="text-right">
+                  <div class="font-bold flex items-center justify-end">
+                    <i class="fas fa-fire-alt text-warning mr-1"> </i>
+                    82.1
+                  </div>
+                  <div
+                    class="w-24 h-1 bg-light-2 rounded-full mt-1 overflow-hidden"
+                  >
+                    <div
+                      class="h-full bg-heat-3 rounded-full"
+                      style="width: 82%"
+                    ></div>
+                  </div>
+                </div>
+              </div>
+              <div
+                class="flex items-center gap-4 p-3 hover:bg-light-1 rounded-lg transition-bg cursor-pointer"
+              >
+                <div
+                  class="w-8 h-8 rounded-full bg-light-1 flex items-center justify-center text-dark-2 font-bold text-sm"
+                >
+                  9
+                </div>
+                <img
+                  src="https://design.gemcoder.com/staticResource/echoAiSystemImages/b335f1cdd83f629a6daa34881193bbf6.png"
+                  alt="苏州"
+                  class="w-12 h-12 rounded-full object-cover"
+                />
+                <div class="flex-1 min-w-0">
+                  <h3 class="font-bold text-sm truncate">苏州</h3>
+                  <p class="text-xs text-dark-2 truncate">热度指数: 80.7</p>
+                </div>
+                <div class="text-right">
+                  <div class="font-bold flex items-center justify-end">
+                    <i class="fas fa-fire-alt text-warning mr-1"> </i>
+                    80.7
+                  </div>
+                  <div
+                    class="w-24 h-1 bg-light-2 rounded-full mt-1 overflow-hidden"
+                  >
+                    <div
+                      class="h-full bg-heat-3 rounded-full"
+                      style="width: 80%"
+                    ></div>
+                  </div>
+                </div>
+              </div>
+              <div
+                class="flex items-center gap-4 p-3 hover:bg-light-1 rounded-lg transition-bg cursor-pointer"
+              >
+                <div
+                  class="w-8 h-8 rounded-full bg-light-1 flex items-center justify-center text-dark-2 font-bold text-sm"
+                >
+                  10
+                </div>
+                <img
+                  src="https://design.gemcoder.com/staticResource/echoAiSystemImages/df7ad22d1fbd9f2bb38e1a14b01405e7.png"
+                  alt="青岛"
+                  class="w-12 h-12 rounded-full object-cover"
+                />
+                <div class="flex-1 min-w-0">
+                  <h3 class="font-bold text-sm truncate">青岛</h3>
+                  <p class="text-xs text-dark-2 truncate">热度指数: 79.3</p>
+                </div>
+                <div class="text-right">
+                  <div class="font-bold flex items-center justify-end">
+                    <i class="fas fa-fire-alt text-warning mr-1"> </i>
+                    79.3
+                  </div>
+                  <div
+                    class="w-24 h-1 bg-light-2 rounded-full mt-1 overflow-hidden"
+                  >
+                    <div
+                      class="h-full bg-heat-3 rounded-full"
+                      style="width: 79%"
+                    ></div>
+                  </div>
+                </div>
+              </div>
+              <button
+                class="w-full py-2 text-primary text-sm font-medium hover:bg-primary/5 rounded-lg transition-bg mt-2"
+              >
+                查看完整排名
+                <i class="fas fa-chevron-right ml-1 text-xs"> </i>
+              </button>
+            </div>
+          </div>
+          <!-- [/MODULE] h7i_城市热度分析页面:城市热度排行榜 -- 展示按综合热度指数排名的Top20城市，支持切换排序规则，点击城市可查看详情 -->
+        </div>
+        <!-- [/MODULE] f5g_城市热度分析页面:空间分布分析 -- 包含中国城市旅游热度地图和城市热度排行榜两个子模块，从空间和定量角度展示城市旅游热度分布 -->
+        <!-- [MODULE] i8j_城市热度分析页面:城市结构分析 -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- [MODULE] j9k_城市热度分析页面:城市维度柱状图 -->
+          <div class="bg-white rounded-xl shadow-card p-5">
+            <div
+              class="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4"
+            >
+              <div>
+                <h2 class="text-xl font-bold">城市旅游资源对比</h2>
+                <p class="text-dark-2 text-sm">
+                  Top10城市的高热度景点数量与评论总量对比
+                </p>
+              </div>
+              <div class="flex flex-wrap gap-3">
+                <button
+                  class="px-3 py-1.5 bg-primary/10 text-primary rounded-full text-sm font-medium"
+                >
+                  景点数量
+                </button>
+                <button
+                  class="px-3 py-1.5 bg-light-1 text-dark-2 rounded-full text-sm font-medium hover:bg-light-2 transition-bg"
+                >
+                  评论总量
+                </button>
+                <button
+                  class="px-3 py-1.5 bg-light-1 text-dark-2 rounded-full text-sm font-medium hover:bg-light-2 transition-bg"
+                >
+                  平均热度值
+                </button>
+              </div>
+            </div>
+            <div
+              id="city-resource-comparison-chart"
+              class="w-full h-[350px] rounded-lg overflow-hidden border border-light-2"
+            ></div>
+          </div>
+          <!-- [/MODULE] j9k_城市热度分析页面:城市维度柱状图 -- 展示Top10城市的高热度景点数量、评论总量或平均热度值对比，支持切换不同指标 -->
+          <!-- [MODULE] k1l_城市热度分析页面:城市气泡图 -->
+          <div class="bg-white rounded-xl shadow-card p-5">
+            <div class="flex items-center justify-between mb-6">
+              <div>
+                <h2 class="text-xl font-bold">城市旅游质量分析</h2>
+                <p class="text-dark-2 text-sm">
+                  评论量与平均评分的关系，气泡大小代表景点数量
+                </p>
+              </div>
+              <div class="relative">
+                <select
+                  class="appearance-none bg-light-1 border border-light-2 rounded-lg py-2 pl-3 pr-8 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
+                >
+                  <option>全部城市</option>
+                  <option>一线及新一线城市</option>
+                  <option>省会城市</option>
+                  <option>旅游城市</option>
+                </select>
+                <i
+                  class="fas fa-chevron-down absolute right-3 top-1/2 -translate-y-1/2 text-dark-2 text-xs pointer-events-none"
+                >
+                </i>
+              </div>
+            </div>
+            <div
+              id="city-quality-bubble-chart"
+              class="w-full h-[350px] rounded-lg overflow-hidden border border-light-2"
+            ></div>
+          </div>
+          <!-- [/MODULE] k1l_城市热度分析页面:城市气泡图 -- 展示城市评论量与平均评分的关系，气泡大小代表景点数量，用于区分"旅游体量大但质量一般"与"体量不大但精品密集"的城市 -->
+        </div>
+        <!-- [/MODULE] i8j_城市热度分析页面:城市结构分析 -- 包含城市维度柱状图和城市气泡图两个子模块，重点刻画城市内部旅游资源的质量分布 -->
+        <!-- [MODULE] l2m_城市热度分析页面:城市深度剖析区 -->
+        <div class="bg-white rounded-xl shadow-card p-5">
+          <div
+            id="selected-city-header"
+            class="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4"
+          >
+            <div class="flex items-center gap-4">
+              <img
+                id="selected-city-img"
+                src="https://design.gemcoder.com/staticResource/echoAiSystemImages/670061d7e778c58b20708bb3a7b94a90.png"
+                alt="北京"
+                class="w-16 h-16 md:w-20 md:h-20 rounded-lg object-cover"
+              />
+              <div>
+                <h2 id="selected-city-name" class="text-2xl font-bold">
+                  北京市
+                </h2>
+                <div class="flex flex-wrap gap-3 mt-2">
+                  <div class="flex items-center gap-1.5">
+                    <i class="fas fa-fire-alt text-warning"> </i>
+                    <span class="text-sm font-medium">
+                      热度指数:
+                      <span id="selected-city-heat-index"> 96.8 </span>
+                    </span>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <i class="fas fa-map-marker-alt text-primary"> </i>
+                    <span class="text-sm font-medium">
+                      高热度景点:
+                      <span id="selected-city-attractions"> 86 </span>
+                      个
+                    </span>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <i class="fas fa-comment-alt text-dark-2"> </i>
+                    <span class="text-sm font-medium">
+                      评论总量:
+                      <span id="selected-city-comments"> 2.4M </span>
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-3">
+              <button
+                class="px-4 py-2 bg-light-1 border border-light-2 rounded-lg text-dark-2 hover:bg-light-2 transition-bg text-sm"
+              >
+                <i class="fas fa-share-alt mr-1.5"> </i>
+                分享
+              </button>
+              <button
+                class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 transition-bg text-sm"
+              >
+                <i class="fas fa-chart-line mr-1.5"> </i>
+                查看趋势分析
+              </button>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <!-- [MODULE] m3n_城市热度分析页面:高热度景点列表 -->
+            <div class="lg:col-span-1">
+              <h3 class="text-lg font-bold mb-4">高热度景点 Top10</h3>
+              <div
+                class="space-y-4 max-h-[400px] overflow-y-auto pr-2 scrollbar-hide"
+              >
+                <div class="flex gap-3 p-3 bg-light-1/50 rounded-lg">
+                  <div class="relative flex-shrink-0">
+                    <img
+                      src="https://design.gemcoder.com/staticResource/echoAiSystemImages/6c82b67f0674f4cf3b09160d00c41d4e.png"
+                      alt="故宫博物院"
+                      class="w-20 h-20 rounded-lg object-cover"
+                    />
+                    <div
+                      class="absolute top-1 right-1 bg-warning text-white text-xs px-1.5 py-0.5 rounded"
+                    >
+                      98.7
+                    </div>
+                  </div>
+                  <div class="flex-1 min-w-0">
+                    <h4 class="font-bold text-sm truncate">故宫博物院</h4>
+                    <div class="flex items-center mt-1">
+                      <i class="fas fa-star text-warning text-xs"> </i>
+                      <span class="text-xs font-medium ml-1"> 4.9 </span>
+                      <span class="text-xs text-dark-2 ml-2">
+                        (124.5K 评论)
+                      </span>
+                    </div>
+                    <div class="mt-2 flex items-center text-xs text-dark-2">
+                      <i class="fas fa-map-marker-alt mr-1"> </i>
+                      <span> 东城区景山前街4号 </span>
+                    </div>
+                  </div>
+                </div>
+                <div
+                  class="flex gap-3 p-3 hover:bg-light-1/50 rounded-lg transition-bg cursor-pointer"
+                >
+                  <div class="relative flex-shrink-0">
+                    <img
+                      src="https://design.gemcoder.com/staticResource/echoAiSystemImages/0e648cfb74e83776403006f08a320a58.png"
+                      alt="八达岭长城"
+                      class="w-20 h-20 rounded-lg object-cover"
+                    />
+                    <div
+                      class="absolute top-1 right-1 bg-warning text-white text-xs px-1.5 py-0.5 rounded"
+                    >
+                      97.5
+                    </div>
+                  </div>
+                  <div class="flex-1 min-w-0">
+                    <h4 class="font-bold text-sm truncate">八达岭长城</h4>
+                    <div class="flex items-center mt-1">
+                      <i class="fas fa-star text-warning text-xs"> </i>
+                      <span class="text-xs font-medium ml-1"> 4.8 </span>
+                      <span class="text-xs text-dark-2 ml-2">
+                        (98.3K 评论)
+                      </span>
+                    </div>
+                    <div class="mt-2 flex items-center text-xs text-dark-2">
+                      <i class="fas fa-map-marker-alt mr-1"> </i>
+                      <span> 延庆区军都山关沟古道北口 </span>
+                    </div>
+                  </div>
+                </div>
+                <div
+                  class="flex gap-3 p-3 hover:bg-light-1/50 rounded-lg transition-bg cursor-pointer"
+                >
+                  <div class="relative flex-shrink-0">
+                    <img
+                      src="https://design.gemcoder.com/staticResource/echoAiSystemImages/ea9ba3681c850caab420976245d9aa71.png"
+                      alt="天安门广场"
+                      class="w-20 h-20 rounded-lg object-cover"
+                    />
+                    <div
+                      class="absolute top-1 right-1 bg-warning text-white text-xs px-1.5 py-0.5 rounded"
+                    >
+                      96.8
+                    </div>
+                  </div>
+                  <div class="flex-1 min-w-0">
+                    <h4 class="font-bold text-sm truncate">天安门广场</h4>
+                    <div class="flex items-center mt-1">
+                      <i class="fas fa-star text-warning text-xs"> </i>
+                      <span class="text-xs font-medium ml-1"> 4.7 </span>
+                      <span class="text-xs text-dark-2 ml-2">
+                        (87.6K 评论)
+                      </span>
+                    </div>
+                    <div class="mt-2 flex items-center text-xs text-dark-2">
+                      <i class="fas fa-map-marker-alt mr-1"> </i>
+                      <span> 东城区长安街 </span>
+                    </div>
+                  </div>
+                </div>
+                <div
+                  class="flex gap-3 p-3 hover:bg-light-1/50 rounded-lg transition-bg cursor-pointer"
+                >
+                  <div class="relative flex-shrink-0">
+                    <img
+                      src="https://design.gemcoder.com/staticResource/echoAiSystemImages/24578258c43d13ccf4fbec2e37eb707a.png"
+                      alt="颐和园"
+                      class="w-20 h-20 rounded-lg object-cover"
+                    />
+                    <div
+                      class="absolute top-1 right-1 bg-warning text-white text-xs px-1.5 py-0.5 rounded"
+                    >
+                      95.4
+                    </div>
+                  </div>
+                  <div class="flex-1 min-w-0">
+                    <h4 class="font-bold text-sm truncate">颐和园</h4>
+                    <div class="flex items-center mt-1">
+                      <i class="fas fa-star text-warning text-xs"> </i>
+                      <span class="text-xs font-medium ml-1"> 4.8 </span>
+                      <span class="text-xs text-dark-2 ml-2">
+                        (76.2K 评论)
+                      </span>
+                    </div>
+                    <div class="mt-2 flex items-center text-xs text-dark-2">
+                      <i class="fas fa-map-marker-alt mr-1"> </i>
+                      <span> 海淀区新建宫门路19号 </span>
+                    </div>
+                  </div>
+                </div>
+                <div
+                  class="flex gap-3 p-3 hover:bg-light1/50 rounded-lg transition-bg cursor-pointer"
+                >
+                  <div class="relative flex-shrink-0">
+                    <img
+                      src="https://design.gemcoder.com/staticResource/echoAiSystemImages/2c9c97633b8517fc809299312b41a1e1.png"
+                      alt="天坛公园"
+                      class="w-20 h-20 rounded-lg object-cover"
+                    />
+                    <div
+                      class="absolute top-1 right-1 bg-warning text-white text-xs px-1.5 py-0.5 rounded"
+                    >
+                      94.2
+                    </div>
+                  </div>
+                  <div class="flex-1 min-w-0">
+                    <h4 class="font-bold text-sm truncate">天坛公园</h4>
+                    <div class="flex items-center mt-1">
+                      <i class="fas fa-star text-warning text-xs"> </i>
+                      <span class="text-xs font-medium ml-1"> 4.6 </span>
+                      <span class="text-xs text-dark-2 ml-2">
+                        (68.9K 评论)
+                      </span>
+                    </div>
+                    <div class="mt-2 flex items-center text-xs text-dark-2">
+                      <i class="fas fa-map-marker-alt mr-1"> </i>
+                      <span> 东城区天坛路甲1号 </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <!-- [/MODULE] m3n_城市热度分析页面:高热度景点列表 -- 展示所选城市的Top10高热度景点，包含景点图片、名称、评分、评论数量和位置信息 -->
+            <!-- [MODULE] n4o_城市热度分析页面:热度分布直方图 -->
+            <div class="lg:col-span-1">
+              <h3 class="text-lg font-bold mb-4">热度分布直方图</h3>
+              <div
+                id="city-heat-distribution-chart"
+                class="w-full h-[400px] rounded-lg overflow-hidden border border-light-2"
+              ></div>
+            </div>
+            <!-- [/MODULE] n4o_城市热度分析页面:热度分布直方图 -- 展示所选城市热度分布情况的直方图 -->
+            <!-- [MODULE] o5p_城市热度分析页面:全国热度占比 -->
+            <div class="lg:col-span-1">
+              <h3 class="text-lg font-bold mb-4">全国热度占比</h3>
+              <div
+                id="national-heat-share-chart"
+                class="w-full h-[400px] rounded-lg overflow-hidden border border-light-2"
+              ></div>
+            </div>
+            <!-- [/MODULE] o5p_城市热度分析页面:全国热度占比 -- 展示所选城市在全国热度中的占比情况 -->
+          </div>
+        </div>
+        <!-- [/MODULE] l2m_城市热度分析页面:城市深度剖析区 -- 当用户选择某一城市时，展示该城市的详细画像，包括高热度景点Top10列表、热度分布直方图以及该城市在全国热度中的占比 -->
+      </div>
+      <!-- [/MODULE] c2d_城市热度分析页面 -- 系统中用于刻画全国旅游热点空间分布与城市旅游吸引力差异的核心分析页面 -->
+    </main>
+    <!-- [/MODULE] a1b_主内容区域 -- 包含城市热度分析页面的所有内容 -->
+    <!-- [JSMOD] p6q_图表初始化与交互 -->
+    <script id="chart-initialization">
+      // 等待页面加载完成
+      window.addEventListener('load', function () {
+        // 初始化中国城市热度地图
+        var chinaCityHeatMap = echarts.init(document.getElementById('china-city-heat-map'));
+
+        // 模拟城市热度数据
+        var cityHeatData = [{
+          name: '北京',
+          value: 96.8
+        }, {
+          name: '上海',
+          value: 94.5
+        }, {
+          name: '广州',
+          value: 91.2
+        }, {
+          name: '深圳',
+          value: 88.7
+        }, {
+          name: '成都',
+          value: 86.3
+        }, {
+          name: '杭州',
+          value: 84.9
+        }, {
+          name: '重庆',
+          value: 83.5
+        }, {
+          name: '西安',
+          value: 82.1
+        }, {
+          name: '苏州',
+          value: 80.7
+        }, {
+          name: '青岛',
+          value: 79.3
+        }, {
+          name: '武汉',
+          value: 78.6
+        }, {
+          name: '南京',
+          value: 77.9
+        }, {
+          name: '天津',
+          value: 76.5
+        }, {
+          name: '长沙',
+          value: 75.8
+        }, {
+          name: '三亚',
+          value: 74.2
+        }, {
+          name: '厦门',
+          value: 73.5
+        }, {
+          name: '大连',
+          value: 72.8
+        }, {
+          name: '沈阳',
+          value: 71.4
+        }, {
+          name: '哈尔滨',
+          value: 70.6
+        }, {
+          name: '昆明',
+          value: 69.8
+        }];
+
+        // 地图配置
+        var mapOption = {
+          tooltip: {
+            trigger: 'item',
+            formatter: function formatter(params) {
+              return "<div class=\"font-bold\">".concat(params.name, "</div>\n                            <div>\u70ED\u5EA6\u6307\u6570:").concat(params.value, "</div>\n                            <div>\u9AD8\u70ED\u5EA6\u666F\u70B9:").concat(Math.floor(params.value * 0.8), "\u4E2A</div>\n                            <div>\u8BC4\u8BBA\u603B\u6570:").concat((params.value * 0.03).toFixed(1), "M</div>");
+            }
+          },
+          visualMap: {
+            type: 'continuous',
+            min: 50,
+            max: 100,
+            left: 'left',
+            top: 'bottom',
+            text: ['高', '低'],
+            calculable: true,
+            inRange: {
+              color: ['#FFF7E8', '#FFE0B2', '#FFC107', '#FF9800', '#FF5722']
+            },
+            itemWidth: 10,
+            itemHeight: 80
+          },
+          series: [{
+            name: '城市热度',
+            type: 'map',
+            mapType: 'china',
+            roam: true,
+            label: {
+              show: true,
+              fontSize: 10
+            },
+            data: cityHeatData,
+            emphasis: {
+              label: {
+                show: true,
+                color: '#fff',
+                fontSize: 12,
+                fontWeight: 'bold'
+              },
+              itemStyle: {
+                areaColor: '#165DFF',
+                borderColor: '#fff',
+                borderWidth: 2
+              }
+            }
+          }]
+        };
+        chinaCityHeatMap.setOption(mapOption);
+
+        // 初始化城市资源对比柱状图
+        var cityResourceChart = echarts.init(document.getElementById('city-resource-comparison-chart'));
+        var cityResourceOption = {
+          tooltip: {
+            trigger: 'axis',
+            axisPointer: {
+              type: 'shadow'
+            }
+          },
+          grid: {
+            left: '3%',
+            right: '4%',
+            bottom: '3%',
+            containLabel: true
+          },
+          xAxis: {
+            type: 'category',
+            data: ['北京', '上海', '广州', '深圳', '成都', '杭州', '重庆', '西安', '苏州', '青岛'],
+            axisLabel: {
+              interval: 0,
+              rotate: 30,
+              fontSize: 12
+            }
+          },
+          yAxis: {
+            type: 'value',
+            name: '景点数量',
+            nameTextStyle: {
+              fontSize: 12
+            },
+            axisLabel: {
+              fontSize: 12
+            }
+          },
+          series: [{
+            name: '高热度景点数量',
+            type: 'bar',
+            data: [86, 78, 65, 59, 52, 48, 45, 42, 39, 36],
+            itemStyle: {
+              color: function color(params) {
+                var colorList = ['#165DFF', '#36CFC9', '#FF7D00', '#F53F3F', '#00B42A', '#722ED1', '#EB0AA4', '#86909C', '#FF7D00', '#F53F3F'];
+                return colorList[params.dataIndex];
+              },
+              borderRadius: [4, 4, 0, 0]
+            },
+            label: {
+              show: true,
+              position: 'top',
+              fontSize: 12
+            }
+          }]
+        };
+        cityResourceChart.setOption(cityResourceOption);
+
+        // 初始化城市质量气泡图
+        var cityQualityChart = echarts.init(document.getElementById('city-quality-bubble-chart'));
+        var cityQualityOption = {
+          tooltip: {
+            trigger: 'item',
+            formatter: function formatter(params) {
+              return "<div class=\"font-bold\">".concat(params.name, "</div>\n                            <div>\u8BC4\u8BBA\u91CF:").concat(params.value[0], "K</div>\n                            <div>\u5E73\u5747\u8BC4\u5206:").concat(params.value[1], "</div>\n                            <div>\u666F\u70B9\u6570\u91CF:").concat(params.value[2], "</div>");
+            }
+          },
+          grid: {
+            left: '3%',
+            right: '4%',
+            bottom: '3%',
+            containLabel: true
+          },
+          xAxis: {
+            type: 'value',
+            name: '评论量 (K)',
+            nameTextStyle: {
+              fontSize: 12
+            },
+            axisLabel: {
+              fontSize: 12
+            }
+          },
+          yAxis: {
+            type: 'value',
+            name: '平均评分',
+            nameTextStyle: {
+              fontSize: 12
+            },
+            min: 4,
+            max: 5,
+            axisLabel: {
+              fontSize: 12
+            }
+          },
+          series: [{
+            name: '城市旅游质量',
+            type: 'scatter',
+            symbolSize: function symbolSize(data) {
+              return data[2] / 2;
+            },
+            data: [[124.5, 4.9, 86, '北京'], [112.3, 4.8, 78, '上海'], [98.7, 4.7, 65, '广州'], [87.6, 4.6, 59, '深圳'], [76.5, 4.8, 52, '成都'], [68.9, 4.7, 48, '杭州'], [65.3, 4.6, 45, '重庆'], [59.8, 4.7, 42, '西安'], [54.2, 4.8, 39, '苏州'], [49.7, 4.6, 36, '青岛'], [45.2, 4.5, 32, '武汉'], [41.8, 4.7, 30, '南京'], [38.5, 4.5, 28, '天津'], [35.2, 4.6, 26, '长沙'], [32.7, 4.8, 24, '三亚'], [30.5, 4.7, 22, '厦门'], [28.3, 4.5, 20, '大连'], [25.9, 4.4, 18, '沈阳'], [23.6, 4.3, 16, '哈尔滨'], [21.4, 4.5, 14, '昆明']],
+            label: {
+              show: true,
+              formatter: function formatter(params) {
+                return params.data[3];
+              },
+              fontSize: 10
+            },
+            itemStyle: {
+              color: '#165DFF',
+              opacity: 0.7
+            }
+          }]
+        };
+        cityQualityChart.setOption(cityQualityOption);
+
+        // 初始化城市热度分布直方图
+        var cityHeatDistributionChart = echarts.init(document.getElementById('city-heat-distribution-chart'));
+        var heatDistributionOption = {
+          tooltip: {
+            trigger: 'axis',
+            axisPointer: {
+              type: 'shadow'
+            }
+          },
+          grid: {
+            left: '3%',
+            right: '4%',
+            bottom: '3%',
+            containLabel: true
+          },
+          xAxis: {
+            type: 'category',
+            data: ['90-100', '80-89', '70-79', '60-69', '50-59', '40-49'],
+            axisLabel: {
+              fontSize: 12
+            }
+          },
+          yAxis: {
+            type: 'value',
+            name: '景点数量',
+            nameTextStyle: {
+              fontSize: 12
+            },
+            axisLabel: {
+              fontSize: 12
+            }
+          },
+          series: [{
+            name: '热度区间分布',
+            type: 'bar',
+            data: [12, 28, 36, 18, 10, 2],
+            itemStyle: {
+              color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{
+                offset: 0,
+                color: '#165DFF'
+              }, {
+                offset: 1,
+                color: '#36CFC9'
+              }]),
+              borderRadius: [4, 4, 0, 0]
+            }
+          }]
+        };
+        cityHeatDistributionChart.setOption(heatDistributionOption);
+
+        // 初始化全国热度占比饼图
+        var nationalHeatShareChart = echarts.init(document.getElementById('national-heat-share-chart'));
+        var heatShareOption = {
+          tooltip: {
+            trigger: 'item',
+            formatter: '{a} <br/>{b}: {c}%'
+          },
+          legend: {
+            orient: 'vertical',
+            left: 10,
+            textStyle: {
+              fontSize: 12
+            }
+          },
+          series: [{
+            name: '热度占比',
+            type: 'pie',
+            radius: ['40%', '70%'],
+            avoidLabelOverlap: false,
+            itemStyle: {
+              borderRadius: 4,
+              borderColor: '#fff',
+              borderWidth: 2
+            },
+            label: {
+              show: false,
+              position: 'center'
+            },
+            emphasis: {
+              label: {
+                show: true,
+                fontSize: 14,
+                fontWeight: 'bold'
+              }
+            },
+            labelLine: {
+              show: false
+            },
+            data: [{
+              value: 18.6,
+              name: '北京'
+            }, {
+              value: 16.2,
+              name: '上海'
+            }, {
+              value: 14.5,
+              name: '广州'
+            }, {
+              value: 12.3,
+              name: '深圳'
+            }, {
+              value: 9.8,
+              name: '成都'
+            }, {
+              value: 8.7,
+              name: '杭州'
+            }, {
+              value: 20.0,
+              name: '其他城市'
+            }],
+            color: ['#165DFF', '#36CFC9', '#FF7D00', '#F53F3F', '#00B42A', '#722ED1', '#86909C']
+          }]
+        };
+        nationalHeatShareChart.setOption(heatShareOption);
+
+        // 处理窗口大小变化，重绘图表
+        window.addEventListener('resize', function () {
+          chinaCityHeatMap.resize();
+          cityResourceChart.resize();
+          cityQualityChart.resize();
+          cityHeatDistributionChart.resize();
+          nationalHeatShareChart.resize();
+        });
+
+        // 为地图添加点击事件，更新城市详情
+        chinaCityHeatMap.on('click', function (params) {
+          if (params.data) {
+            document.getElementById('selected-city-name').textContent = params.name;
+            document.getElementById('selected-city-heat-index').textContent = params.value;
+            document.getElementById('selected-city-attractions').textContent = Math.floor(params.value * 0.8);
+            document.getElementById('selected-city-comments').textContent = (params.value * 0.03).toFixed(1) + 'M';
+
+            // 更新景点列表图片（仅为示例，实际应用中应根据城市动态加载）
+            var cityImages = {
+              '北京': 'https://design.gemcoder.com/staticResource/echoAiSystemImages/670061d7e778c58b20708bb3a7b94a90.png',
+              '上海': 'https://design.gemcoder.com/staticResource/echoAiSystemImages/b711f10d2c06a73a03801b223420ec6e.png',
+              '广州': 'https://design.gemcoder.com/staticResource/echoAiSystemImages/f5a5358f86b01c472d5bf53ca77bba01.png',
+              '深圳': 'https://design.gemcoder.com/staticResource/echoAiSystemImages/29a956f98e171f5b72ada53f908b5566.png',
+              '成都': 'https://design.gemcoder.com/staticResource/echoAiSystemImages/c379eada36723033904e06a2dbc34cfe.png'
+            };
+            if (cityImages[params.name]) {
+              document.getElementById('selected-city-img').src = cityImages[params.name];
+            }
+          }
+        });
+
+        // 为排行榜项添加点击事件，更新城市详情
+        var rankingItems = document.querySelectorAll('.hover\\:bg-light-1');
+        rankingItems.forEach(function (item) {
+          item.addEventListener('click', function () {
+            var cityName = this.querySelector('h3').textContent;
+            var heatIndex = this.querySelector('.font-bold').textContent.split("")[1];
+            document.getElementById('selected-city-name').textContent = cityName;
+            document.getElementById('selected-city-heat-index').textContent = heatIndex;
+            document.getElementById('selected-city-attractions').textContent = Math.floor(parseFloat(heatIndex) * 0.8);
+            document.getElementById('selected-city-comments').textContent = (parseFloat(heatIndex) * 0.03).toFixed(1) + 'M';
+
+            // 更新城市图片（仅为示例）
+            var cityImages = {
+              '北京': 'https://design.gemcoder.com/staticResource/echoAiSystemImages/670061d7e778c58b20708bb3a7b94a90.png',
+              '上海': 'https://design.gemcoder.com/staticResource/echoAiSystemImages/b711f10d2c06a73a03801b223420ec6e.png',
+              '广州': 'https://design.gemcoder.com/staticResource/echoAiSystemImages/f5a5358f86b01c472d5bf53ca77bba01.png',
+              '深圳': 'https://design.gemcoder.com/staticResource/echoAiSystemImages/29a956f98e171f5b72ada53f908b5566.png',
+              '成都': 'https://design.gemcoder.com/staticResource/echoAiSystemImages/c379eada36723033904e06a2dbc34cfe.png',
+              '杭州': 'https://design.gemcoder.com/staticResource/echoAiSystemImages/af35689fcb2b662d58bdb3bc87f05dea.png',
+              '重庆': 'https://design.gemcoder.com/staticResource/echoAiSystemImages/0d8d49dccbfd0bc43df9cdc68ef2fde9.png',
+              '西安': 'https://design.gemcoder.com/staticResource/echoAiSystemImages/4b06f30e8f76d2bb10bc3d73f1afe9bd.png',
+              '苏州': 'https://design.gemcoder.com/staticResource/echoAiSystemImages/a03ca31fe543c18ad464b31da04adba0.png',
+              '青岛': 'https://design.gemcoder.com/staticResource/echoAiSystemImages/7da0a4430796b84fc4078acc72f4ef09.png'
+            };
+            if (cityImages[cityName]) {
+              document.getElementById('selected-city-img').src = cityImages[cityName];
+            }
+
+            // 滚动到城市详情区域
+            document.getElementById('selected-city-header').scrollIntoView({
+              behavior: 'smooth'
+            });
+          });
+        });
+
+        // 为城市资源对比图表的切换按钮添加事件
+        var resourceChartButtons = document.querySelectorAll('#j9k_城市热度分析页面\\:城市维度柱状图 button');
+        resourceChartButtons.forEach(function (button, index) {
+          button.addEventListener('click', function () {
+            // 更新按钮样式
+            resourceChartButtons.forEach(function (btn) {
+              btn.classList.remove('bg-primary/10', 'text-primary');
+              btn.classList.add('bg-light-1', 'text-dark-2', 'hover:bg-light-2');
+            });
+            this.classList.remove('bg-light-1', 'text-dark-2', 'hover:bg-light-2');
+            this.classList.add('bg-primary/10', 'text-primary');
+
+            // 更新图表数据
+            var seriesData, yAxisName;
+            if (index === 0) {
+              seriesData = [86, 78, 65, 59, 52, 48, 45, 42, 39, 36];
+              yAxisName = '景点数量';
+            } else if (index === 1) {
+              seriesData = [2450, 2120, 1860, 1540, 1280, 1050, 980, 870, 760, 650];
+              yAxisName = '评论总量 (K)';
+            } else {
+              seriesData = [96.8, 94.5, 91.2, 88.7, 86.3, 84.9, 83.5, 82.1, 80.7, 79.3];
+              yAxisName = '平均热度值';
+            }
+            cityResourceChart.setOption({
+              yAxis: {
+                name: yAxisName
+              },
+              series: [{
+                data: seriesData
+              }]
+            });
+          });
+        });
+      });
+    </script>
+    <!-- [/JSMOD] p6q_图表初始化与交互 -- 负责所有ECharts图表的初始化、数据加载和交互功能，包括地图点击切换城市详情、图表切换不同指标等 -->
+  </body>
+</html>

@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>管理员用例图生成器</title>
+    <!-- 引入 React 和 Babel -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        body { display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; background-color: #f0f2f5; }
+        #root { background: white; padding: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); border-radius: 8px; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const UseCaseDiagram = () => {
+            // --- 这里是可以修改的数据 ---
+            const leftUseCases = [
+                "首页/仪表盘", "登录注册", "积分兑换", "兑换记录查询"
+            ];
+            const rightUseCases = [
+                "积分记录", "个人资料管理","密码修改",
+                "消费记录查询"
+            ];
+            // ---------------------------
+
+            const config = {
+                width: 800, height: 600,
+                ellipseRx: 70, ellipseRy: 28,
+                centerX: 400, centerY: 300, columnGap: 240,
+            };
+
+            const totalHeight = 300;
+            const startY = (config.height - totalHeight) / 2;
+            const stepLeft = totalHeight / (leftUseCases.length - 1);
+            const stepRight = totalHeight / (rightUseCases.length - 1);
+
+            return (
+                <svg width={config.width} height={config.height} viewBox={`0 0 ${config.width} ${config.height}`} style={{fontFamily: 'sans-serif'}}>
+                    {/* 左侧连线 */}
+                    {leftUseCases.map((_, i) => (
+                        <line key={`l-line-${i}`}
+                            x1={config.centerX - config.columnGap + config.ellipseRx} y1={startY + i * stepLeft}
+                            x2={config.centerX - 25} y2={config.centerY}
+                            stroke="black" strokeWidth="1" />
+                    ))}
+                    {/* 右侧连线 */}
+                    {rightUseCases.map((_, i) => (
+                        <line key={`r-line-${i}`}
+                            x1={config.centerX + config.columnGap - config.ellipseRx} y1={startY + i * stepRight}
+                            x2={config.centerX + 25} y2={config.centerY}
+                            stroke="black" strokeWidth="1" />
+                    ))}
+                    {/* 左侧椭圆 */}
+                    {leftUseCases.map((text, i) => (
+                        <g key={`l-node-${i}`}>
+                            <ellipse cx={config.centerX - config.columnGap} cy={startY + i * stepLeft} rx={config.ellipseRx} ry={config.ellipseRy} fill="white" stroke="black" strokeWidth="1.5" />
+                            <text x={config.centerX - config.columnGap} y={startY + i * stepLeft} dy="0.35em" textAnchor="middle" fontSize="14">{text}</text>
+                        </g>
+                    ))}
+                    {/* 右侧椭圆 */}
+                    {rightUseCases.map((text, i) => (
+                        <g key={`r-node-${i}`}>
+                            <ellipse cx={config.centerX + config.columnGap} cy={startY + i * stepRight} rx={config.ellipseRx} ry={config.ellipseRy} fill="white" stroke="black" strokeWidth="1.5" />
+                            <text x={config.centerX + config.columnGap} y={startY + i * stepRight} dy="0.35em" textAnchor="middle" fontSize="14">{text}</text>
+                        </g>
+                    ))}
+                    {/* 管理员小人 */}
+                    <g transform={`translate(${config.centerX}, ${config.centerY})`}>
+                        <circle cx="0" cy="-25" r="15" fill="white" stroke="black" strokeWidth="1.5" />
+                        <path d="M -20 35 Q 0 -35 20 35 Z" fill="white" stroke="black" strokeWidth="1.5" />
+                        <text x="0" y="55" textAnchor="middle" fontSize="14" fontWeight="bold">用户</text>
+                    </g>
+                    {/* 标题 */}
+                </svg>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<UseCaseDiagram />);
+    </script>
+</body>
+</html>
