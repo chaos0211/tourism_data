@@ -1,6 +1,9 @@
 from sqlalchemy.orm import Session
 from sqlalchemy import func, desc, case
+from sqlalchemy.sql import expression
 from typing import List, Optional
+from datetime import datetime
+from dateutil.relativedelta import relativedelta
 from app.db.models.sight import City, Sight, Comment
 
 
@@ -33,6 +36,172 @@ class AnalysisService:
             }
             for r in results
         ]
+
+
+    # --- 新增：城市热度分析页（榜单/地图/趋势） ---
+
+    @staticmethod
+    def get_city_heat_summary(
+        db: Session,
+        limit: int = 20,
+        sort: str = "hot_index",
+        province: Optional[str] = None,
+    ) -> List[dict]:
+        """城市热度榜单（用于右侧榜单 + 作为地图/筛选的基础数据）。
+
+        指标口径：
+        - sight_count: 城市景点数量（sights 行数）
+        - comment_sum: 城市总评论数（SUM(sights.comment_count_all)）
+        - heat_sum: 城市总热度（SUM(sights.heat_score)）
+        - heat_avg: 城市平均热度（AVG(sights.heat_score)）
+        - score_avg: 城市平均评分（AVG(sights.score)）
+        - hot_index: 归一化综合热度指数（默认排序字段）
+        """
+        q = db.query(
+            City.city_id.label("city_id"),
+            City.city_name.label("city_name"),
+            City.province.label("province"),
+            func.count(Sight.id).label("sight_count"),
+            func.coalesce(func.sum(Sight.comment_count_all), 0).label("comment_sum"),
+            func.coalesce(func.sum(Sight.heat_score), 0.0).label("heat_sum"),
+            func.coalesce(func.avg(Sight.heat_score), 0.0).label("heat_avg"),
+            func.coalesce(func.avg(Sight.score), 0.0).label("score_avg"),
+        ).join(Sight, City.city_id == Sight.city_fk)
+
+        if province:
+            q = q.filter(City.province == province)
+
+        q = q.group_by(City.city_id, City.city_name, City.province)
+        rows = q.all()
+        if not rows:
+            return []
+
+        def _minmax(vals: List[float]) -> List[float]:
+            mn = min(vals)
+            mx = max(vals)
+            if mx == mn:
+                return [0.0 for _ in vals]
+            return [(v - mn) / (mx - mn) for v in vals]
+
+        heat_sums = [float(r.heat_sum or 0.0) for r in rows]
+        comment_sums = [float(r.comment_sum or 0) for r in rows]
+        sight_counts = [float(r.sight_count or 0) for r in rows]
+
+        heat_n = _minmax(heat_sums)
+        comment_n = _minmax(comment_sums)
+        sight_n = _minmax(sight_counts)
+
+        hot_index_list = [0.5 * heat_n[i] + 0.3 * comment_n[i] + 0.2 * sight_n[i] for i in range(len(rows))]
+
+        items: List[dict] = []
+        for i, r in enumerate(rows):
+            items.append({
+                "city_id": r.city_id,
+                "city_name": r.city_name,
+                "province": r.province,
+                "sight_count": int(r.sight_count or 0),
+                "comment_sum": int(r.comment_sum or 0),
+                "heat_sum": float(r.heat_sum or 0.0),
+                "heat_avg": float(r.heat_avg or 0.0),
+                "score_avg": float(r.score_avg or 0.0),
+                "hot_index": float(hot_index_list[i]),
+            })
+
+        sort_key = sort if sort in {"hot_index", "heat_sum", "comment_sum", "sight_count"} else "hot_index"
+        items.sort(key=lambda x: x.get(sort_key, 0), reverse=True)
+        return items[:limit]
+
+
+    @staticmethod
+    def get_province_heat_map(db: Session, metric: str = "hot_index") -> List[dict]:
+        """省份热力图数据（适配 ECharts china.json 省级地图）。
+
+        返回格式：[{"name": "四川", "value": 0.82}, ...]
+        """
+        m = metric if metric in {"hot_index", "heat_sum", "comment_sum", "sight_count"} else "hot_index"
+
+        cities = AnalysisService.get_city_heat_summary(db=db, limit=100000, sort="hot_index", province=None)
+        if not cities:
+            return []
+
+        agg: dict[str, float] = {}
+        for c in cities:
+            prov = c.get("province") or "未知"
+            agg.setdefault(prov, 0.0)
+            agg[prov] += float(c.get(m, 0.0) or 0.0)
+
+        items = [{"name": k, "value": float(v)} for k, v in agg.items()]
+
+        # 为了地图观感：hot_index 再做一次归一化
+        if m == "hot_index" and items:
+            vals = [it["value"] for it in items]
+            mn, mx = min(vals), max(vals)
+            if mx != mn:
+                for it in items:
+                    it["value"] = (it["value"] - mn) / (mx - mn)
+            else:
+                for it in items:
+                    it["value"] = 0.0
+
+        items.sort(key=lambda x: x["value"], reverse=True)
+        return items
+
+
+    @staticmethod
+    def get_city_comment_trend(
+        db: Session,
+        city_id: str,
+        granularity: str = "month",
+        months: int = 12,
+    ) -> dict:
+        """城市评论趋势（按月/周/日聚合）。数据来源 comments.comment_date。"""
+        end_dt = datetime.now()
+        start_dt = end_dt - relativedelta(months=months)
+
+        g = granularity if granularity in {"month", "week", "day"} else "month"
+
+        if g == "month":
+            bucket = func.date_format(Comment.comment_date, "%Y-%m").label("bucket")
+        elif g == "day":
+            bucket = func.date(Comment.comment_date).label("bucket")
+        else:
+            # MySQL YEARWEEK: 返回如 202507（ISO week）
+            bucket = func.yearweek(Comment.comment_date, 3).label("bucket")
+
+        q = db.query(
+            bucket,
+            func.count(Comment.id).label("comment_count"),
+        ).filter(
+            Comment.city_id == city_id,
+            Comment.comment_date.isnot(None),
+            Comment.comment_date >= start_dt,
+            Comment.comment_date <= end_dt,
+        ).group_by(bucket).order_by(bucket)
+
+        rows = q.all()
+
+        items: List[dict] = []
+        for r in rows:
+            b = r.bucket
+            if b is None:
+                continue
+
+            if g == "week":
+                s = str(int(b))
+                # 202507 -> 2025-W07
+                if len(s) >= 6:
+                    items.append({"date": f"{s[:4]}-W{s[4:]}", "comment_count": int(r.comment_count or 0)})
+                else:
+                    items.append({"date": s, "comment_count": int(r.comment_count or 0)})
+            else:
+                items.append({"date": str(b), "comment_count": int(r.comment_count or 0)})
+
+        return {
+            "city_id": city_id,
+            "granularity": g,
+            "months": months,
+            "items": items,
+        }
 
     @staticmethod
     def get_sight_rankings(

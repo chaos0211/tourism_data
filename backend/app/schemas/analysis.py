@@ -8,11 +8,16 @@ class AnalysisBase(BaseModel):
 
 # --- 1. 城市概览 ---
 class CityStatsOut(AnalysisBase):
+    city_id: str
     city_name: str
+    province: Optional[str] = None
+
     sight_count: int
-    avg_heat: float
-    avg_score: float
-    total_comments: int
+    comment_sum: int
+    heat_sum: float
+    heat_avg: float
+    score_avg: float
+    hot_index: float
 
     class Config:
         from_attributes = True
@@ -56,3 +61,13 @@ class SightDeepDiveOut(AnalysisBase):
     sight_name: str
     sentiment_stats: List[SentimentStat]
     visitor_origins: List[OriginStat]
+
+# --- 5. 地图与趋势 ---
+class NameValueOut(AnalysisBase):
+    name: str
+    value: float
+
+
+class TrendPointOut(AnalysisBase):
+    date: str
+    comment_count: int
