@@ -39,8 +39,8 @@
               </RouterLink>
             </li>
             <li>
-              <RouterLink to="/ScienceAna" class="flex items-center px-3 py-2 text-sm font-medium rounded-lg">
-                <i class="fas fa-link w-5 h-5 mr-3"></i> 数据分析
+              <RouterLink to="/CommentAnalysis" class="flex items-center px-3 py-2 text-sm font-medium rounded-lg">
+                <i class="fas fa-link w-5 h-5 mr-3"></i> 景点分析
               </RouterLink>
             </li>
           </ul>
