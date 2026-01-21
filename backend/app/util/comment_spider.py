@@ -72,13 +72,13 @@ class CommentRow:
 
 
 class CtripCommentSpider:
-    def __init__(self, driver: webdriver.Chrome, delay: float = 1.2, max_pages: int = 100):
+    def __init__(self, driver: webdriver.Chrome, delay: float = 0.1):
         self.driver = driver
         self.delay = delay
-        self.max_pages = max_pages
 
     def _sleep(self, sec: float) -> None:
-        time.sleep(max(0.1, sec))
+        # allow very small sleeps; most synchronization is done via explicit waits
+        time.sleep(max(0.0, sec))
 
     def _wait(self, by: By, value: str, timeout: int = 20):
         return WebDriverWait(self.driver, timeout).until(
@@ -166,6 +166,36 @@ class CtripCommentSpider:
         except Exception:
             return ""
 
+    def _page_sig(self) -> str:
+        """Return a lightweight signature of current comment list page."""
+        try:
+            first = self.driver.find_element(
+                By.XPATH,
+                "//*[@id='commentModule']//div[@class='commentList']/div[@class='commentItem'][1]",
+            )
+            u = self._safe_text(first, By.XPATH, ".//div[@class='userInfo']/div[@class='userName']")
+            d = self._parse_comment_date(first)
+            c = self._safe_text(first, By.XPATH, ".//div[contains(@class,'commentDetail')]")
+            c = (c or "")[:30]
+            return f"{u}|{d}|{c}"
+        except Exception:
+            return ""
+
+    def _wait_page_change(self, prev_sig: str, timeout: int = 12) -> None:
+        """Wait until comment list changes compared to prev_sig."""
+        if not prev_sig:
+            self._wait(By.XPATH, "//*[@id='commentModule']//div[@class='commentList']", timeout=timeout)
+            return
+
+        def _changed(_driver):
+            try:
+                cur = self._page_sig()
+                return cur and cur != prev_sig
+            except Exception:
+                return False
+
+        WebDriverWait(self.driver, timeout).until(_changed)
+
     def _click_next(self) -> bool:
         """Click pagination next."""
         try:
@@ -182,10 +212,18 @@ class CtripCommentSpider:
             return False
 
         try:
+            prev_sig = self._page_sig()
             btn = next_li.find_element(By.XPATH, ".//a")
             self.driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", btn)
-            self._sleep(0.4)
+            self._sleep(0.15)
             btn.click()
+
+            # intelligent wait: comment list should change
+            try:
+                self._wait_page_change(prev_sig, timeout=12)
+            except Exception:
+                self._sleep(0.6)
+
             return True
         except Exception:
             return False
@@ -219,6 +257,11 @@ class CtripCommentSpider:
         """Click hotTags span by keyword, return parsed count.
 
         keyword: '好评' / '差评' / '全部'
+
+        说明：
+        - 我们只根据 `txt.startswith(keyword)` 来命中标签。
+        - 当 keyword='好评' 时，会跳过“全部(...)”“消费后评价(...)”。
+        - 当 keyword='全部' 时，会命中“全部(...)”。
         """
         try:
             tags = self.driver.find_elements(
@@ -231,11 +274,8 @@ class CtripCommentSpider:
         target = None
         for t in tags:
             txt = (t.get_attribute("innerText") or t.text or "").strip()
-
-            # 只爬取好评/差评：忽略 全部(...)、消费后评价(...) 等其他标签
             if not txt.startswith(keyword):
                 continue
-
             print("[Spider] 命中标签：", txt)
             target = t
             break
@@ -249,7 +289,7 @@ class CtripCommentSpider:
         # click target
         try:
             self.driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", target)
-            self._sleep(0.3)
+            self._sleep(0.2)
             self.driver.execute_script("arguments[0].click();", target)
         except Exception:
             try:
@@ -257,13 +297,65 @@ class CtripCommentSpider:
             except Exception:
                 pass
 
-        self._sleep(self.delay)
+        # wait list refresh (best effort)
+        prev_sig = self._page_sig()
+        try:
+            self._wait_page_change(prev_sig, timeout=12)
+        except Exception:
+            self._sleep(self.delay)
+
         return int(cnt)
 
-    def crawl_all(self, city_id: str, ctrip_id: int, max_pages: Optional[int] = None) -> List[CommentRow]:
-        """Crawl all comment pages for a single sight."""
-        pages_limit = max_pages if max_pages is not None else self.max_pages
+    def _click_sort_time(self) -> bool:
+        """Switch comment sort to '时间排序'. Return True if switched/kept."""
+        try:
+            tags = self.driver.find_elements(
+                By.XPATH,
+                "//*[@id='commentModule']//div[contains(@class,'sortList')]//span[contains(@class,'sortTag')]",
+            )
+        except Exception:
+            tags = []
 
+        if not tags:
+            return False
+
+        target = None
+        for t in tags:
+            txt = (t.get_attribute("innerText") or t.text or "").strip()
+            if "时间排序" in txt:
+                target = t
+                break
+
+        if target is None:
+            return False
+
+        # already current
+        cls = (target.get_attribute("class") or "")
+        if "current" in cls:
+            return True
+
+        # click and wait list change
+        prev_sig = self._page_sig()
+        try:
+            self.driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", target)
+            self._sleep(0.2)
+            self.driver.execute_script("arguments[0].click();", target)
+        except Exception:
+            try:
+                target.click()
+            except Exception:
+                return False
+
+        # wait list refresh
+        try:
+            self._wait_page_change(prev_sig, timeout=12)
+        except Exception:
+            self._sleep(0.6)
+
+        return True
+
+    def crawl_all(self, city_id: str, ctrip_id: int) -> List[CommentRow]:
+        """Crawl all comment pages for a single sight."""
         url = f"https://you.ctrip.com/sight/{city_id}/{ctrip_id}.html"
         self.driver.get(url)
         self._sleep(self.delay)
@@ -276,9 +368,6 @@ class CtripCommentSpider:
         out: List[CommentRow] = []
         page = 1
         while True:
-            if pages_limit and page > pages_limit:
-                break
-
             try:
                 self._wait(By.XPATH, "//*[@id='commentModule']//div[@class='commentList']", timeout=25)
             except TimeoutException:
@@ -316,8 +405,6 @@ class CtripCommentSpider:
 
             if not self._click_next():
                 break
-
-            self._sleep(self.delay)
             page += 1
 
         return out
@@ -326,7 +413,6 @@ class CtripCommentSpider:
         self,
         city_id: str,
         ctrip_id: int,
-        max_pages: Optional[int] = None,
         sentiment_label: Optional[str] = None,
         skip_open: bool = False,
         expected_total: Optional[int] = None,
@@ -336,8 +422,6 @@ class CtripCommentSpider:
         Yields:
             (page_index, page_rows)
         """
-        pages_limit = max_pages if max_pages is not None else self.max_pages
-
         if not skip_open:
             url = f"https://you.ctrip.com/sight/{city_id}/{ctrip_id}.html"
             self.driver.get(url)
@@ -368,9 +452,6 @@ class CtripCommentSpider:
 
         page = 1
         while True:
-            if pages_limit and page > pages_limit:
-                break
-
             try:
                 self._wait(By.XPATH, "//*[@id='commentModule']//div[@class='commentList']", timeout=25)
             except TimeoutException:
@@ -412,8 +493,6 @@ class CtripCommentSpider:
 
             if not self._click_next():
                 break
-
-            self._sleep(self.delay)
             page += 1
 
 
@@ -484,7 +563,6 @@ async def _insert_new_comments(
 
     if to_add:
         session.add_all(to_add)
-        await session.commit()
         inserted = len(to_add)
 
     return inserted, skipped
@@ -497,18 +575,18 @@ async def _insert_new_comments(
 async def crawl_and_store_comments(
     city_id: str,
     sight_id: int,
-    max_pages: int = 300,
     headless: bool = True,
-    delay: float = 1.2,
+    delay: float = 0.25,
+    latest: bool = False,
 ) -> Dict[str, int]:
     """Crawl comments for one sight and store into DB with dedup.
 
     Args:
         city_id: comments.city_id (e.g. wuhan145)
         sight_id: Ctrip id (sights.ctrip_id), also comments.sight_id
-        max_pages: max pagination pages
         headless: chrome headless
         delay: sleep seconds
+        latest: 若为 True，切换为“时间排序”，只爬取“全部”标签下的最新评论；不爬好评/差评。
 
     Returns:
         {
@@ -523,6 +601,27 @@ async def crawl_and_store_comments(
     options = Options()
     options.add_experimental_option("excludeSwitches", ["enable-automation"])
     options.add_experimental_option("useAutomationExtension", False)
+
+    # Speed optimizations: reduce rendering cost
+    options.add_argument("--disable-gpu")
+    options.add_argument("--no-sandbox")
+    options.add_argument("--disable-dev-shm-usage")
+    options.add_argument("--blink-settings=imagesEnabled=false")
+
+    prefs = {
+        "profile.managed_default_content_settings.images": 2,
+        "profile.managed_default_content_settings.fonts": 2,
+        "profile.managed_default_content_settings.stylesheets": 2,
+        "profile.managed_default_content_settings.plugins": 2,
+        "profile.managed_default_content_settings.popups": 2,
+        "profile.managed_default_content_settings.geolocation": 2,
+        "profile.managed_default_content_settings.notifications": 2,
+    }
+    options.add_experimental_option("prefs", prefs)
+
+    # Faster page load strategy
+    options.page_load_strategy = "eager"
+
     if headless:
         options.add_argument("--headless=new")
 
@@ -541,7 +640,7 @@ async def crawl_and_store_comments(
         driver = webdriver.Chrome(service=service, options=options)
 
     try:
-        spider = CtripCommentSpider(driver, delay=delay, max_pages=max_pages)
+        spider = CtripCommentSpider(driver, delay=delay)
 
         # 2) write DB with dedup (incremental)
         agen = get_session()
@@ -553,19 +652,15 @@ async def crawl_and_store_comments(
             total_crawled = 0
             total_inserted = 0
             total_skipped = 0
+            pending_inserts = 0
+            COMMIT_BATCH = 300
 
             print(f"[Spider] Start: city_id={city_id}, sight_id(ctrip)={sight_id}, existing={existing_cnt}")
 
-            # 先爬好评，再爬差评（默认排序可能导致样本几乎全是好评）
-            plan = [
-                ("好评", "正面"),
-                ("差评", "负面"),
-            ]
-
             url = f"https://you.ctrip.com/sight/{city_id}/{int(sight_id)}.html"
 
-            for tag_name, label in plan:
-                # 先打开景点页，再点击标签，否则在 about:blank 上找不到 hotTags
+            # latest=True：只爬取“全部”标签 + 时间排序（最新评论），不爬好评/差评
+            if latest:
                 driver.get(url)
                 spider._sleep(spider.delay)
 
@@ -573,24 +668,37 @@ async def crawl_and_store_comments(
                     spider._wait(By.ID, "commentModule", timeout=25)
                 except TimeoutException:
                     print("[Spider] commentModule加载失败，无法获取评论")
-                    continue
+                    return {
+                        "existing": int(existing_cnt),
+                        "crawled": 0,
+                        "inserted": 0,
+                        "skipped": 0,
+                    }
 
-                tag_cnt = spider._click_hot_tag(tag_name)
-                if tag_cnt > 0:
-                    print(f"[Spider] {tag_name}{tag_cnt}条数据，开始获取评论内容")
+                # 1) 点击“全部”标签
+                all_cnt = spider._click_hot_tag("全部")
+                if all_cnt > 0:
+                    print(f"[Spider] 全部{all_cnt}条数据，开始获取评论内容")
                 else:
-                    print(f"[Spider] 未找到标签或数量为0：{tag_name}")
+                    print("[Spider] 未找到'全部'标签或数量为0，仍尝试抓取当前列表")
 
+                # 2) 切换到“时间排序”（默认一般是智能排序）
+                ok_sort = spider._click_sort_time()
+                if ok_sort:
+                    print("[Spider] 已切换为：时间排序（最新评论）")
+                else:
+                    print("[Spider] 未找到排序按钮或切换失败：时间排序")
+
+                # 3) 爬取全部标签下的数据（sentiment_label 不写入）
                 for page_idx, page_rows in spider.crawl_iter(
                     city_id=city_id,
                     ctrip_id=int(sight_id),
-                    max_pages=int(max_pages),
-                    sentiment_label=label,
+                    sentiment_label=None,
                     skip_open=True,
-                    expected_total=tag_cnt,
+                    expected_total=all_cnt if all_cnt > 0 else None,
                 ):
                     if not page_rows:
-                        print(f"[Spider] {tag_name} Page {page_idx}: 0 items")
+                        print(f"[Spider] 全部 Page {page_idx}: 0 items")
                         continue
 
                     total_crawled += len(page_rows)
@@ -598,10 +706,81 @@ async def crawl_and_store_comments(
                     total_inserted += inserted
                     total_skipped += skipped
 
+                    pending_inserts += inserted
+                    if pending_inserts >= COMMIT_BATCH:
+                        try:
+                            await session.commit()
+                        except Exception:
+                            await session.rollback()
+                            raise
+                        pending_inserts = 0
+
                     print(
-                        f"[Spider] {tag_name} Page {page_idx}: crawled={len(page_rows)}, inserted={inserted}, skipped={skipped} | "
+                        f"[Spider] 全部 Page {page_idx}: crawled={len(page_rows)}, inserted={inserted}, skipped={skipped} | "
                         f"total_crawled={total_crawled}, total_inserted={total_inserted}, total_skipped={total_skipped}"
                     )
+
+            else:
+                # 先爬好评，再爬差评（默认排序可能导致样本几乎全是好评）
+                plan = [
+                    ("好评", "正面"),
+                    ("差评", "负面"),
+                ]
+
+                for tag_name, label in plan:
+                    # 先打开景点页，再点击标签，否则在 about:blank 上找不到 hotTags
+                    driver.get(url)
+                    spider._sleep(spider.delay)
+
+                    try:
+                        spider._wait(By.ID, "commentModule", timeout=25)
+                    except TimeoutException:
+                        print("[Spider] commentModule加载失败，无法获取评论")
+                        continue
+
+                    tag_cnt = spider._click_hot_tag(tag_name)
+                    if tag_cnt > 0:
+                        print(f"[Spider] {tag_name}{tag_cnt}条数据，开始获取评论内容")
+                    else:
+                        print(f"[Spider] 未找到标签或数量为0：{tag_name}")
+
+                    for page_idx, page_rows in spider.crawl_iter(
+                        city_id=city_id,
+                        ctrip_id=int(sight_id),
+                        sentiment_label=label,
+                        skip_open=True,
+                        expected_total=tag_cnt,
+                    ):
+                        if not page_rows:
+                            print(f"[Spider] {tag_name} Page {page_idx}: 0 items")
+                            continue
+
+                        total_crawled += len(page_rows)
+                        inserted, skipped = await _insert_new_comments(session, page_rows, existing_sigs)
+                        total_inserted += inserted
+                        total_skipped += skipped
+
+                        pending_inserts += inserted
+                        if pending_inserts >= COMMIT_BATCH:
+                            try:
+                                await session.commit()
+                            except Exception:
+                                await session.rollback()
+                                raise
+                            pending_inserts = 0
+
+                        print(
+                            f"[Spider] {tag_name} Page {page_idx}: crawled={len(page_rows)}, inserted={inserted}, skipped={skipped} | "
+                            f"total_crawled={total_crawled}, total_inserted={total_inserted}, total_skipped={total_skipped}"
+                        )
+
+            # final commit for any pending inserts
+            if pending_inserts > 0:
+                try:
+                    await session.commit()
+                except Exception:
+                    await session.rollback()
+                    raise
 
             print(
                 f"[Spider] Done: existing={existing_cnt}, crawled={total_crawled}, inserted={total_inserted}, skipped={total_skipped}"
@@ -636,17 +815,40 @@ async def crawl_and_store_comments(
 
 if __name__ == "__main__":
     # Example:
-    #   python -m app.util.comment_spider wuhan145 8979
-    import sys
+    #   python app/util/comment_spider.py --city_id hangzhou14 --sight_id 49894 --latest true
+    import argparse
 
-    if len(sys.argv) < 3:
-        print("Usage: python -m app.util.comment_spider <city_id> <sight_id(ctrip_id)> [max_pages]")
-        raise SystemExit(1)
+    parser = argparse.ArgumentParser(description="Ctrip 单景点评论爬虫（写库版）")
+    parser.add_argument("--city_id", required=True, help="城市ID，例如 hangzhou14 / wuhan145")
+    parser.add_argument("--sight_id", required=True, type=int, help="景点 ctrip_id（comments.sight_id）")
+    parser.add_argument(
+        "--latest",
+        default="false",
+        help="true/false；true=只爬全部标签+时间排序；false=爬好评+差评",
+    )
+    parser.add_argument(
+        "--headless",
+        default="false",
+        help="true/false；是否无头模式（默认 false 方便你观察）",
+    )
 
-    _city = sys.argv[1]
-    _sid = int(sys.argv[2])
-    _pages = 300
-    # __headless = True
+    args = parser.parse_args()
 
-    r = asyncio.run(crawl_and_store_comments(city_id=_city, sight_id=_sid, max_pages=_pages, headless=False))
+    _city = str(args.city_id).strip()
+    _sid = int(args.sight_id)
+
+    v_latest = str(args.latest).strip().lower()
+    _latest = v_latest in ("1", "true", "latest", "yes", "y")
+
+    v_headless = str(args.headless).strip().lower()
+    _headless = v_headless in ("1", "true", "yes", "y")
+
+    r = asyncio.run(
+        crawl_and_store_comments(
+            city_id=_city,
+            sight_id=_sid,
+            headless=_headless,
+            latest=_latest,
+        )
+    )
     print(r)

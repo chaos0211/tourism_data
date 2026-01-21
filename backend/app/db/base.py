@@ -1,8 +1,10 @@
 # app/db/base.py
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base
+import os
 
-DATABASE_URL = "mysql+aiomysql://root:123456@127.0.0.1:33309/tourism_xc"
+DATABASE_URL = os.getenv("DATABASE_URL", "mysql+aiomysql://root:123456@127.0.0.1:33309/tourism_xc")
+# DATABASE_URL = "mysql+aiomysql://root:123456@127.0.0.1:33309/tourism_xc"
 
 engine = create_engine(DATABASE_URL, pool_pre_ping=True)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)

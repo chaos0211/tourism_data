@@ -34,8 +34,8 @@
               </RouterLink>
             </li>
             <li>
-              <RouterLink to="/CommentManager" class="flex items-center px-3 py-2 text-sm font-medium rounded-lg">
-                <i class="fas fa-hand-holding-heart w-5 h-5 mr-3"></i> 景点评论
+              <RouterLink to="/SightHeatDistribution" class="flex items-center px-3 py-2 text-sm font-medium rounded-lg">
+                <i class="fas fa-hand-holding-heart w-5 h-5 mr-3"></i> 数据分析
               </RouterLink>
             </li>
             <li>
@@ -50,7 +50,7 @@
             <i class="fas fa-info-circle text-primary mr-2"></i>
             <div class="inline-block align-top">
               <div>系统版本: v5.0.0</div>
-              <div class="text-info mt-1">上次更新: 2025-12-15</div>
+              <div class="text-info mt-1">上次更新: 2026-3-01</div>
             </div>
           </div>
         </div>

@@ -1,3 +1,10 @@
+// 清理定时器（轮询）
+onBeforeUnmount(() => {
+  if (crawlPollTimer) {
+    window.clearInterval(crawlPollTimer);
+    crawlPollTimer = null;
+  }
+});
 <template>
   <div class="flex flex-col h-screen overflow-hidden bg-gray-100 font-inter text-gray-700">
     <PageHeader
@@ -77,7 +84,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from "vue";
+import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from "vue";
 
 import PageHeader from "@/components/common/PageHeader.vue";
 import FilterBar from "@/components/common/FilterBar.vue";
@@ -93,6 +100,8 @@ import commentApi, {
   CommentPageOut,
   SightDetailOut,
   SightListItemOut,
+  CrawlStartOut,
+  CrawlStatusOut,
 } from "@/api/comment";
 
 type Option = { label: string; value: string };
@@ -143,6 +152,52 @@ const targetCount = ref<number>(0);
 
 const isFetching = ref(false);
 const fetchProgress = ref(0);
+// Crawl job state (spider progress via backend)
+const crawlJobId = ref<string | null>(null);
+const crawlLatestLine = ref<string>("");
+const crawlStatus = ref<"" | "running" | "success" | "failed">("");
+let crawlPollTimer: number | null = null;
+
+// Parse spider output totals to drive a REAL progress bar
+function parseSpiderTotals(line: string): {
+  totalCrawled?: number;
+  totalInserted?: number;
+  totalSkipped?: number;
+  page?: number;
+  tag?: string;
+} {
+  if (!line) return {};
+
+  // Example:
+  // [Spider] 全部 Page 267: crawled=10, inserted=2, skipped=8 | total_crawled=2670, total_inserted=200, total_skipped=2470
+  const out: any = {};
+
+  const tagMatch = line.match(/\[Spider\]\s*([^\s]+)\s*Page\s*(\d+)/);
+  if (tagMatch) {
+    out.tag = tagMatch[1];
+    out.page = Number(tagMatch[2]);
+  }
+
+  const totals = line.match(/total_crawled=(\d+)\s*,\s*total_inserted=(\d+)\s*,\s*total_skipped=(\d+)/);
+  if (totals) {
+    out.totalCrawled = Number(totals[1]);
+    out.totalInserted = Number(totals[2]);
+    out.totalSkipped = Number(totals[3]);
+  }
+
+  return out;
+}
+
+function computeProgressPercent(totalCrawled: number | undefined, expected: number): number {
+  if (!expected || expected <= 0) return 0;
+  if (!totalCrawled || totalCrawled <= 0) return 1;
+
+  // If already beyond expected, show “almost done” while still running
+  if (totalCrawled >= expected) return 99;
+
+  const p = Math.floor((totalCrawled / expected) * 100);
+  return Math.max(1, Math.min(99, p));
+}
 
 const comments = ref<CommentItem[]>([]);
 const commentTotal = ref(0);
@@ -348,60 +403,89 @@ function onReset() {
 
 async function onFetchComments() {
   if (!selectedSpot.value) return;
+  if (isFetching.value) return;
+
+  // 结束上一次轮询（防止重复请求）
+  if (crawlPollTimer) {
+    window.clearInterval(crawlPollTimer);
+    crawlPollTimer = null;
+  }
 
   isFetching.value = true;
-  fetchProgress.value = 0;
+  fetchProgress.value = 1;
+  crawlLatestLine.value = "";
+  crawlStatus.value = "running";
 
   try {
-    const res = await commentApi.fetchSightComments(
+    // sightId 这里优先使用 ctrip_id（comments 表的 sight_id 即 ctrip_id）
+    const realId = typeof selectedSpot.value.ctripId === "number" ? selectedSpot.value.ctripId : selectedSpot.value.id;
+
+    const startRes: CrawlStartOut = await commentApi.startCrawlJob(
       selectedSpot.value.id,
-      {
-        max_comments: 3000,
-        min_trigger: 200,
-        near_ratio: 0.8,
-      },
-      selectedSpot.value.ctripId
+      { latest: false, headless: true },
+      realId
     );
 
-    storedCount.value = res.stored_count;
-    targetCount.value = res.target_count;
+    crawlJobId.value = startRes.job_id;
 
-    if (res.action === "skipped") {
-      isFetching.value = false;
-      fetchProgress.value = 100;
-      await loadComments();
-      return;
-    }
+    // 轮询爬虫任务状态（只轮询 job 状态，不再疯狂刷 comments 列表）
+    crawlPollTimer = window.setInterval(async () => {
+      if (!crawlJobId.value) return;
 
-    // started：暂时用轮询“评论数量增长”模拟进度（后端未做任务表）
-    const start = Date.now();
-    const maxMs = 25000;
-
-    const timer = window.setInterval(async () => {
       try {
-        const pageRes = await commentApi.getSightComments({
-          sightId: selectedSpot.value!.id,
-          ctripId: (selectedSpot.value as Spot).ctripId,
-          page: 1,
-          page_size: 10,
-          sort: "date_desc",
-        });
-        storedCount.value = pageRes.total;
-        fetchProgress.value = Math.min(100, Math.round((storedCount.value / Math.max(1, targetCount.value)) * 100));
+        const st: CrawlStatusOut = await commentApi.getCrawlJobStatus(crawlJobId.value);
+        crawlStatus.value = st.status;
+        crawlLatestLine.value = st.latest_line || "";
 
-        if (storedCount.value >= targetCount.value || Date.now() - start > maxMs) {
-          window.clearInterval(timer);
-          isFetching.value = false;
-          fetchProgress.value = 100;
-          await loadComments();
+        // 控制台输出一行最新进度（方便你调试确认是否真的在爬）
+        if (crawlLatestLine.value) {
+          // eslint-disable-next-line no-console
+          console.log(crawlLatestLine.value);
         }
-      } catch (e) {
-        // 若轮询失败也不崩，等待下一次
+
+        // ✅ Real progress: parse total_crawled from latest_line and map to targetCount (default 3000)
+        const totals = parseSpiderTotals(crawlLatestLine.value);
+        const expected = targetCount.value || 3000;
+        if (typeof totals.totalCrawled === "number") {
+          fetchProgress.value = computeProgressPercent(totals.totalCrawled, expected);
+        } else {
+          // spider may not have produced totals yet
+          fetchProgress.value = Math.max(fetchProgress.value, 1);
+        }
+
+        if (st.status === "running") {
+          // keep polling while running; progress already updated from latest_line
+          return;
+        }
+
+        // 任务结束：停止轮询
+        if (crawlPollTimer) {
+          window.clearInterval(crawlPollTimer);
+          crawlPollTimer = null;
+        }
+
+        if (st.status === "success") {
+          fetchProgress.value = 100;
+          crawlLatestLine.value = crawlLatestLine.value || "[Spider] 已完成";
+          isFetching.value = false;
+          // 任务完成后再刷新一次评论列表即可（避免无限 GET）
+          await loadComments();
+          return;
+        }
+
+        // failed
+        fetchProgress.value = 0;
+        isFetching.value = false;
+        // eslint-disable-next-line no-console
+        console.error("[SpiderJob] failed:", st.error || "unknown");
+      } catch (err) {
+        // 轮询中偶发失败不直接中断，继续下一次
       }
     }, 1200);
   } catch (e) {
     isFetching.value = false;
     fetchProgress.value = 0;
+    crawlStatus.value = "failed";
   }
 }
 
@@ -415,7 +499,10 @@ async function runAnalysis() {
   if (!selectedSpot.value) return;
 
   analysisLoading.value = true;
-  analysisTime.value = new Date().toISOString().slice(0, 16).replace("T", " ");
+  // 默认先用本地计算的北京时间（后端若返回 analysis_time 再覆盖）
+  const now = new Date();
+  const bj = new Date(now.getTime() + 8 * 60 * 60 * 1000);
+  analysisTime.value = bj.toISOString().slice(0, 16).replace("T", " ");
 
   try {
     const res: AnalyzeOut = await commentApi.analyzeSightComments(
@@ -425,6 +512,17 @@ async function runAnalysis() {
         min_samples: 50,
       }
     );
+
+    // 优先使用后端返回的北京时间（如果后端暂未提供该字段，则保持前端计算值）
+    const backendTime = (res as any).analysis_time || (res as any).analysisTime;
+    if (backendTime) {
+      analysisTime.value = String(backendTime).slice(0, 16).replace("T", " ");
+    }
+
+    const backendVersion = (res as any).model_version || (res as any).modelVersion;
+    if (backendVersion) {
+      modelVersion.value = String(backendVersion);
+    }
 
     const dist = res.emotion_dist;
     emotionData.value = [

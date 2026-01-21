@@ -1,31 +1,33 @@
 <template>
-  <div v-if="visible" class="modal-mask fixed inset-0 z-50 flex items-center justify-center">
-    <div class="bg-white rounded-lg shadow-modal w-full max-w-5xl max-h-[90vh] flex flex-col">
-      <div class="p-4 border-b border-gray-200 flex justify-between items-center">
-        <h3 class="text-xl font-bold text-gray-800">评论情感与文本分析</h3>
-        <button class="text-gray-500 hover:text-gray-700" @click="$emit('close')">
+  <div v-if="visible" class="modal-mask fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
+    <div
+      class="w-full max-w-5xl max-h-[90vh] flex flex-col rounded-2xl bg-white/95 shadow-2xl ring-1 ring-black/5 border border-slate-200 overflow-hidden"
+    >
+      <div class="p-4 border-b border-slate-200 flex justify-between items-center bg-gradient-to-r from-slate-50 to-white">
+        <h3 class="text-xl font-semibold text-slate-800 tracking-tight">评论情感与文本分析</h3>
+        <button class="text-slate-500 hover:text-slate-700 transition-colors" @click="$emit('close')">
           <i class="fas fa-times text-xl"></i>
         </button>
       </div>
 
-      <div class="flex-1 overflow-y-auto p-6">
-        <div class="mb-6 p-4 bg-gray-50 rounded-lg">
+      <div class="flex-1 overflow-y-auto p-6 bg-slate-50/60">
+        <div class="mb-6 p-4 bg-white rounded-xl border border-slate-200">
           <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div>
-              <h4 class="text-sm font-medium text-gray-500">景点名称</h4>
-              <p class="font-semibold text-gray-800">{{ spot?.name || "-" }}</p>
+              <h4 class="text-sm font-medium text-slate-500">景点名称</h4>
+              <p class="font-semibold text-slate-900">{{ spot?.name || "-" }}</p>
             </div>
             <div>
-              <h4 class="text-sm font-medium text-gray-500">评论样本数量</h4>
-              <p class="font-semibold text-gray-800">{{ sampleCount.toLocaleString() }} 条</p>
+              <h4 class="text-sm font-medium text-slate-500">评论样本数量</h4>
+              <p class="font-semibold text-slate-900">{{ sampleCount.toLocaleString() }} 条</p>
             </div>
             <div>
-              <h4 class="text-sm font-medium text-gray-500">分析时间</h4>
-              <p class="font-semibold text-gray-800">{{ analysisTime || "-" }}</p>
+              <h4 class="text-sm font-medium text-slate-500">分析时间</h4>
+              <p class="font-semibold text-slate-900">{{ analysisTime || "-" }}</p>
             </div>
             <div>
-              <h4 class="text-sm font-medium text-gray-500">模型版本</h4>
-              <p class="font-semibold text-gray-800">{{ modelVersion }}</p>
+              <h4 class="text-sm font-medium text-slate-500">模型版本</h4>
+              <p class="font-semibold text-slate-900">{{ modelVersion }}</p>
             </div>
           </div>
         </div>
@@ -65,19 +67,56 @@
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-          <div class="card p-4">
-            <h4 class="text-lg font-semibold text-gray-800 mb-4">情绪分布</h4>
-            <ul class="text-sm text-gray-700 space-y-1">
-              <li>正向：{{ emotionPct.positive }}%</li>
-              <li>中性：{{ emotionPct.neutral }}%</li>
-              <li>负向：{{ emotionPct.negative }}%</li>
-            </ul>
+          <div class="card p-5 rounded-xl bg-white border border-slate-200 shadow-sm">
+            <div class="flex items-center justify-between mb-4">
+              <h4 class="text-lg font-semibold text-gray-800">情绪分布</h4>
+
+              <!-- Recommendation badge -->
+              <span
+                v-if="recommendationBadge"
+                class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold ring-1"
+                :class="recommendationBadge.className"
+              >
+                <i class="fas fa-badge-check mr-1" v-if="recommendationBadge.icon === 'check'"></i>
+                <i class="fas fa-star mr-1" v-else-if="recommendationBadge.icon === 'star'"></i>
+                <i class="fas fa-circle-xmark mr-1" v-else-if="recommendationBadge.icon === 'x'" style="font-size: 12px"></i>
+                {{ recommendationBadge.text }}
+              </span>
+            </div>
+
+            <!-- Bigger, more readable metrics -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                <div class="text-xs text-slate-500">正向</div>
+                <div class="mt-1 flex items-baseline gap-2">
+                  <div class="text-2xl font-bold text-slate-900">{{ emotionPct.positive }}%</div>
+                </div>
+              </div>
+
+              <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                <div class="text-xs text-slate-500">中性</div>
+                <div class="mt-1 flex items-baseline gap-2">
+                  <div class="text-2xl font-bold text-slate-900">{{ emotionPct.neutral }}%</div>
+                </div>
+              </div>
+
+              <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                <div class="text-xs text-slate-500">负向</div>
+                <div class="mt-1 flex items-baseline gap-2">
+                  <div class="text-2xl font-bold text-slate-900">{{ emotionPct.negative }}%</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="mt-3 text-xs text-slate-500">
+              规则：正向≥80%显示“值得推荐”，正向≥95%显示“非常推荐”，负向≥50%显示“不值得”。
+            </div>
           </div>
 
-          <div class="card p-4">
+          <div class="card p-5 rounded-xl bg-white border border-slate-200 shadow-sm">
             <div class="flex justify-between items-center mb-4">
               <h4 class="text-lg font-semibold text-gray-800">高频关键词</h4>
-              <div class="flex border rounded-md overflow-hidden">
+              <div class="flex border border-slate-200 rounded-lg overflow-hidden bg-white">
                 <button
                   class="px-3 py-1"
                   :class="wordcloudMode === 'pos' ? 'bg-primary text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'"
@@ -95,7 +134,7 @@
               </div>
             </div>
 
-            <div class="w-full h-64 bg-gray-50 rounded-md">
+            <div class="w-full h-64 bg-slate-50 rounded-lg border border-slate-200">
               <div v-if="wordcloudItems.length === 0" class="h-full w-full flex items-center justify-center text-gray-400">
                 暂无词云数据
               </div>
@@ -104,14 +143,14 @@
           </div>
         </div>
 
-        <div class="card p-4">
+        <div class="card p-5 rounded-xl bg-white border border-slate-200 shadow-sm">
           <div class="flex justify-between items-center mb-4">
             <h4 class="text-lg font-semibold text-gray-800">高价值评论列表</h4>
             <div class="text-sm text-gray-500">按模型打分排序 · Top 10</div>
           </div>
 
           <div class="space-y-4">
-            <div v-for="(c, idx) in highValueComments" :key="idx" class="border border-gray-200 rounded-lg p-4">
+            <div v-for="(c, idx) in highValueComments" :key="idx" class="border border-slate-200 rounded-xl p-4 bg-white">
               <div class="flex justify-between items-start mb-2">
                 <div class="flex items-center">
                   <span
@@ -144,7 +183,7 @@
         </div>
       </div>
 
-      <div class="p-4 border-t border-gray-200 flex justify-end gap-3">
+      <div class="p-4 border-t border-slate-200 flex justify-end gap-3 bg-white">
         <button class="btn btn-secondary px-4 py-2" @click="$emit('reanalyze')">
           <i class="fas fa-sync-alt mr-2"></i> 重新分析
         </button>
@@ -206,6 +245,41 @@ const emotionPct = computed(() => {
     neutral: pct(get("中性")),
     negative: pct(get("负向")),
   };
+});
+
+// ---- Recommendation badge ----
+// Priority: negative >= 50% => 不值得
+// Otherwise: positive >= 95% => 非常推荐
+// Otherwise: positive >= 80% => 值得推荐
+const recommendationBadge = computed(() => {
+  const pos = Number(emotionPct.value.positive ?? 0);
+  const neg = Number(emotionPct.value.negative ?? 0);
+
+  if (neg >= 50) {
+    return {
+      text: "不值得",
+      icon: "x" as const,
+      className: "bg-rose-50 text-rose-700 ring-rose-200",
+    };
+  }
+
+  if (pos >= 95) {
+    return {
+      text: "非常推荐",
+      icon: "star" as const,
+      className: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+    };
+  }
+
+  if (pos >= 80) {
+    return {
+      text: "值得推荐",
+      icon: "check" as const,
+      className: "bg-sky-50 text-sky-700 ring-sky-200",
+    };
+  }
+
+  return null;
 });
 
 // ---- Wordcloud render ----

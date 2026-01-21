@@ -74,6 +74,11 @@
         </div>
       </div>
 
+      <div v-if="isFetching" class="px-4 pt-3">
+        <div class="text-sm font-medium text-gray-700 break-words">
+          {{ progressText || "抓取中..." }}
+        </div>
+      </div>
       <CommentFetchBar
         :storedCount="storedCount"
         :targetCount="targetCount"
@@ -132,6 +137,8 @@ defineProps<{
   targetCount: number;
   isFetching: boolean;
   progress: number;
+  // Dynamic progress label text from parent (e.g. latest spider output line)
+  progressText?: string;
   comments: CommentItem[];
   commentTotal: number;
   commentPage: number;

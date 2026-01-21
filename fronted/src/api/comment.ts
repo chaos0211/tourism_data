@@ -163,7 +163,11 @@ export async function getSightComments(params: {
   return data;
 }
 
-export async function fetchSightComments(sightId: number, payload?: FetchCommentsIn, ctripId?: number) {
+export async function fetchSightComments(
+  sightId: number,
+  payload?: FetchCommentsIn,
+  ctripId?: number
+) {
   const realId = typeof ctripId === "number" ? ctripId : sightId;
   const { data } = await http.post<FetchCommentsOut>(
     `/api/comments/sights/${realId}/fetch-comments`,
@@ -181,6 +185,62 @@ export async function analyzeSightComments(sightId: number, payload?: AnalyzeIn,
   return data;
 }
 
+// -----------------------------
+// Crawl job (spider progress)
+// -----------------------------
+
+export interface CrawlRunIn {
+  latest?: boolean; // default false
+  headless?: boolean; // default true
+}
+
+export interface CrawlStartOut {
+  job_id: string;
+  status: string; // running
+}
+
+export interface CrawlStatusOut {
+  job_id: string;
+  status: "running" | "success" | "failed";
+  sight_id: number;
+  city_id: string;
+  latest: boolean;
+  headless: boolean;
+  latest_line: string;
+  started_at: string;
+  finished_at?: string | null;
+  return_code?: number | null;
+  error?: string | null;
+}
+
+// Export analysis result json (download)
+// Tip: use window.open(exportAnalysis(sightId, detail.ctrip_id), "_blank")
+export function exportAnalysis(sightId: number, ctripId?: number) {
+  const realId = typeof ctripId === "number" ? ctripId : sightId;
+  const base = (http.defaults.baseURL ?? "").replace(/\/$/, "");
+  return `${base}/api/comments/sights/${realId}/analysis/export`;
+}
+
+// Start spider crawl as background job
+export async function startCrawlJob(
+  sightId: number,
+  payload?: CrawlRunIn,
+  ctripId?: number
+) {
+  const realId = typeof ctripId === "number" ? ctripId : sightId;
+  const { data } = await http.post<CrawlStartOut>(
+    `/api/comments/sights/${realId}/crawl`,
+    payload ?? { latest: false, headless: true }
+  );
+  return data;
+}
+
+// Poll crawl job status (for UI progress)
+export async function getCrawlJobStatus(jobId: string) {
+  const { data } = await http.get<CrawlStatusOut>(`/api/comments/crawl-jobs/${jobId}`);
+  return data;
+}
+
 export default {
   getProvinces,
   getCities,
@@ -189,5 +249,8 @@ export default {
   getSightComments,
   fetchSightComments,
   analyzeSightComments,
+  startCrawlJob,
+  getCrawlJobStatus,
+  exportAnalysis,
 };
 

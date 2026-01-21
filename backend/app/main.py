@@ -1,6 +1,6 @@
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from app.api import analysis
+from app.api import analysis, comment
 app = FastAPI(title="Donate Chain API", version="0.1.0")
 
 # 允许前端调用
@@ -17,7 +17,7 @@ app.add_middleware(
 
 # 注册路由
 app.include_router(analysis.router)
-# app.include_router(blockchain.router)
+app.include_router(comment.router)
 # app.include_router(donation.router)
 # app.include_router(projects.router)
 
