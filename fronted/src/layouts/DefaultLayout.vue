@@ -29,6 +29,11 @@
               </RouterLink>
             </li>
             <li>
+              <RouterLink to="/SpiderManager" class="flex items-center px-3 py-2 text-sm font-medium rounded-lg">
+                <i class="fas fa-bug w-5 h-5 mr-3"></i> 爬虫管理
+              </RouterLink>
+            </li>
+            <li>
               <RouterLink to="/CityHeat" class="flex items-center px-3 py-2 text-sm font-medium rounded-lg">
                 <i class="fas fa-folder-open w-5 h-5 mr-3"></i> 城市景点
               </RouterLink>
