@@ -20,10 +20,10 @@
 用法示例：
 
 1) 独立抓一个景点评论（原有模式）：
-   python etl/comment_spider.py --city_id chengdu104 --ctrip_id 4226 --pages 10
+   python etl/comment_spider.py.bak --city_id chengdu104 --ctrip_id 4226 --pages 10
 
 2) DB 批量模式（按城市名抓 pending 的评论任务）：
-   python etl/comment_spider.py --city 天津 --auto
+   python etl/comment_spider.py.bak --city 天津 --auto
 
 说明：
 - 本脚本只负责抓取与落盘；不修改你现有 DB 写评论表的逻辑。
@@ -47,7 +47,7 @@ from contextlib import asynccontextmanager
 import sys
 
 # Ensure project root (backend/) is importable when running as a script:
-#   python etl/comment_spider.py ...
+#   python etl/comment_spider.py.bak ...
 _PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))

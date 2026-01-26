@@ -4,7 +4,7 @@ from sqlalchemy.sql import expression
 from typing import List, Optional
 from datetime import datetime
 from dateutil.relativedelta import relativedelta
-from app.db.models.sight import City, Sight, Comment
+from app.db.models.sight import CtripSight, Comment
 
 import re
 import statistics
@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models.sight import City, Sight
+
 
 # -----------------------------
 # Analytics Services (API 层只负责接参 + return)
@@ -30,13 +30,12 @@ class AnalysisService:
         """
         # 联表查询并聚合
         results = db.query(
-            City.city_name,
-            func.count(Sight.id).label("sight_count"),
-            func.avg(Sight.heat_score).label("avg_heat"),
-            func.avg(Sight.score).label("avg_score"),
-            func.sum(Sight.comment_count_all).label("total_comments")
-        ).join(Sight, City.city_id == Sight.city_fk) \
-            .group_by(City.id, City.city_name) \
+            CtripSight.city_name,
+            func.count(CtripSight.id).label("sight_count"),
+            func.avg(CtripSight.heat_score).label("avg_heat"),
+            func.avg(CtripSight.score).label("avg_score"),
+            func.sum(CtripSight.comment_count_all).label("total_comments")
+        ).group_by(CtripSight.city_id, CtripSight.city_name) \
             .order_by(desc("total_comments")) \
             .all()
 
@@ -72,20 +71,20 @@ class AnalysisService:
         - hot_index: 归一化综合热度指数（默认排序字段）
         """
         q = db.query(
-            City.city_id.label("city_id"),
-            City.city_name.label("city_name"),
-            City.province.label("province"),
-            func.count(Sight.id).label("sight_count"),
-            func.coalesce(func.sum(Sight.comment_count_all), 0).label("comment_sum"),
-            func.coalesce(func.sum(Sight.heat_score), 0.0).label("heat_sum"),
-            func.coalesce(func.avg(Sight.heat_score), 0.0).label("heat_avg"),
-            func.coalesce(func.avg(Sight.score), 0.0).label("score_avg"),
-        ).join(Sight, City.city_id == Sight.city_fk)
+            CtripSight.city_id.label("city_id"),
+            CtripSight.city_name.label("city_name"),
+            CtripSight.province.label("province"),
+            func.count(CtripSight.id).label("sight_count"),
+            func.coalesce(func.sum(CtripSight.comment_count_all), 0).label("comment_sum"),
+            func.coalesce(func.sum(CtripSight.heat_score), 0.0).label("heat_sum"),
+            func.coalesce(func.avg(CtripSight.heat_score), 0.0).label("heat_avg"),
+            func.coalesce(func.avg(CtripSight.score), 0.0).label("score_avg"),
+        )
 
         if province:
-            q = q.filter(City.province == province)
+            q = q.filter(CtripSight.province == province)
 
-        q = q.group_by(City.city_id, City.city_name, City.province)
+        q = q.group_by(CtripSight.city_id, CtripSight.city_name, CtripSight.province)
         rows = q.all()
         if not rows:
             return []
@@ -145,7 +144,7 @@ class AnalysisService:
         cities = AnalysisService.get_city_heat_summary(db=db, limit=100000, sort="hot_index", province=None)
 
         # 2) 省份全集（来自 cities 表，确保地图全亮）
-        all_city_rows = db.query(City.city_name, City.province).all()
+        all_city_rows = db.query(CtripSight.city_name, CtripSight.province).distinct().all()
 
         def _norm_province_name(province: Optional[str], city_name: Optional[str]) -> str:
             """把 DB 的 province 值转成 china.json 使用的标准省级名称。"""
@@ -308,19 +307,19 @@ class AnalysisService:
         获取景点排行榜
         sort_by: 'heat' (热度), 'score' (评分), 'hidden_gem' (宝藏: 高分低热)
         """
-        query = db.query(Sight, City.city_name).join(City, Sight.city_fk == City.city_id)
+        query = db.query(CtripSight, CtripSight.city_name)
 
         if sort_by == "heat":
-            query = query.order_by(desc(Sight.heat_score))
+            query = query.order_by(desc(CtripSight.heat_score))
         elif sort_by == "score":
-            query = query.order_by(desc(Sight.score), desc(Sight.comment_count_all))
+            query = query.order_by(desc(CtripSight.score), desc(CtripSight.comment_count_all))
         elif sort_by == "hidden_gem":
             # 逻辑：评分高(>4.5)，但热度相对低(<6.0)，且有一定评论量防刷
             query = query.filter(
-                Sight.score >= 4.5,
-                Sight.heat_score <= 6.0,
-                Sight.comment_count_all > 50
-            ).order_by(desc(Sight.score))
+                CtripSight.score >= 4.5,
+                CtripSight.heat_score <= 6.0,
+                CtripSight.comment_count_all > 50
+            ).order_by(desc(CtripSight.score))
 
         results = query.limit(limit).all()
 
@@ -347,7 +346,7 @@ class AnalysisService:
         """
         分析特定景点的淡旺季（基于评论日期）
         """
-        sight = db.query(Sight).filter(Sight.id == sight_id).first()
+        sight = db.query(CtripSight).filter(CtripSight.id == sight_id).first()
         if not sight:
             return None
 
@@ -375,7 +374,7 @@ class AnalysisService:
         """
         获取情感分布和游客来源地
         """
-        sight = db.query(Sight).filter(Sight.id == sight_id).first()
+        sight = db.query(CtripSight).filter(CtripSight.id == sight_id).first()
         if not sight:
             return None
 
@@ -500,21 +499,20 @@ async def svc_city_heat_summary(
 ) -> List[Dict[str, Any]]:
     stmt = (
         select(
-            City.city_id.label("city_id"),
-            City.city_name.label("city_name"),
-            City.province.label("province"),
-            func.count(Sight.id).label("sight_count"),
-            func.coalesce(func.sum(Sight.comment_count_all), 0).label("comment_sum"),
-            func.coalesce(func.sum(Sight.heat_score), 0.0).label("heat_sum"),
-            func.coalesce(func.avg(Sight.heat_score), 0.0).label("heat_avg"),
-            func.coalesce(func.avg(Sight.score), 0.0).label("score_avg"),
+            CtripSight.city_id.label("city_id"),
+            CtripSight.city_name.label("city_name"),
+            CtripSight.province.label("province"),
+            func.count(CtripSight.id).label("sight_count"),
+            func.coalesce(func.sum(CtripSight.comment_count_all), 0).label("comment_sum"),
+            func.coalesce(func.sum(CtripSight.heat_score), 0.0).label("heat_sum"),
+            func.coalesce(func.avg(CtripSight.heat_score), 0.0).label("heat_avg"),
+            func.coalesce(func.avg(CtripSight.score), 0.0).label("score_avg"),
         )
-        .join(Sight, City.city_id == Sight.city_fk)
-        .group_by(City.city_id, City.city_name, City.province)
+        .group_by(CtripSight.city_id, CtripSight.city_name, CtripSight.province)
     )
 
     if province:
-        stmt = stmt.where(City.province == province)
+        stmt = stmt.where(CtripSight.province == province)
 
     res = await db.execute(stmt)
     rows = res.all()
@@ -555,14 +553,26 @@ async def svc_city_heat_summary(
     return items[:limit]
 
 async def svc_list_provinces(db: AsyncSession) -> List[str]:
-    res = await db.execute(select(func.distinct(City.province)).where(City.province.is_not(None)))
+    res = await db.execute(select(func.distinct(CtripSight.province)).where(CtripSight.province.is_not(None)))
     provinces = [str(x[0]).strip() for x in res.all() if x and x[0] is not None]
     return sorted({p for p in provinces if p})
 
-async def svc_list_cities(db: AsyncSession, *, province: Optional[str] = None) -> List[Dict[str, Any]]:
-    stmt = select(City.city_id, City.city_name, City.province)
+async def svc_list_cities(
+    db: AsyncSession, 
+    *, 
+    province: Optional[str] = None,
+    q: Optional[str] = None,
+    limit: int = 100
+) -> List[Dict[str, Any]]:
+    stmt = select(CtripSight.city_id, CtripSight.city_name, CtripSight.province).distinct()
     if province:
-        stmt = stmt.where(City.province == province)
+        stmt = stmt.where(CtripSight.province == province)
+    if q:
+        stmt = stmt.where(CtripSight.city_name.ilike(f"%{q.strip()}%"))
+    
+    if limit:
+         stmt = stmt.limit(limit)
+
     res = await db.execute(stmt)
     rows = res.all()
     return [
@@ -577,10 +587,10 @@ async def svc_list_sights(
         q: Optional[str] = None,
         limit: int = 50,
 ) -> List[Dict[str, Any]]:
-    stmt = select(Sight.id, Sight.name).where(Sight.city_fk == city_id)
+    stmt = select(CtripSight.id, CtripSight.name).where(CtripSight.city_id == city_id)
     if q:
-        stmt = stmt.where(Sight.name.ilike(f"%{q.strip()}%"))
-    stmt = stmt.order_by(Sight.heat_score.desc().nullslast(), Sight.comment_count_all.desc().nullslast()).limit(
+        stmt = stmt.where(CtripSight.name.ilike(f"%{q.strip()}%"))
+    stmt = stmt.order_by(CtripSight.heat_score.desc().nullslast(), CtripSight.comment_count_all.desc().nullslast()).limit(
         limit)
     res = await db.execute(stmt)
     rows = res.all()
@@ -631,28 +641,27 @@ async def svc_sight_heat_distribution(
 
     stmt = (
         select(
-            City.city_id.label("city_id"),
-            City.city_name.label("city_name"),
-            City.province.label("province"),
-            Sight.heat_score.label("heat_score"),
-            Sight.score.label("score"),
-            Sight.comment_count_all.label("comment_all"),
-            Sight.comment_count_good.label("comment_good"),
-            Sight.comment_count_bad.label("comment_bad"),
-            Sight.location.label("location"),
-            Sight.price.label("price"),
+            CtripSight.city_id.label("city_id"),
+            CtripSight.city_name.label("city_name"),
+            CtripSight.province.label("province"),
+            CtripSight.heat_score.label("heat_score"),
+            CtripSight.score.label("score"),
+            CtripSight.comment_count_all.label("comment_all"),
+            CtripSight.comment_count_good.label("comment_good"),
+            CtripSight.comment_count_bad.label("comment_bad"),
+            CtripSight.location.label("location"),
+            CtripSight.price.label("price"),
         )
-        .join(City, City.city_id == Sight.city_fk)
     )
 
     if province:
-        stmt = stmt.where(City.province == province)
+        stmt = stmt.where(CtripSight.province == province)
 
     if _city_ids:
-        stmt = stmt.where(City.city_id.in_(_city_ids))
+        stmt = stmt.where(CtripSight.city_id.in_(_city_ids))
 
     if sight_id is not None:
-        stmt = stmt.where(Sight.id == sight_id)
+        stmt = stmt.where(CtripSight.id == sight_id)
 
     # 热度范围过滤
     if heat_min is not None:
@@ -661,8 +670,8 @@ async def svc_sight_heat_distribution(
         except Exception:
             hmin = None
         if hmin is not None:
-            stmt = stmt.where(Sight.heat_score.is_not(None))
-            stmt = stmt.where(Sight.heat_score >= hmin)
+            stmt = stmt.where(CtripSight.heat_score.is_not(None))
+            stmt = stmt.where(CtripSight.heat_score >= hmin)
 
     if heat_max is not None:
         try:
@@ -670,11 +679,11 @@ async def svc_sight_heat_distribution(
         except Exception:
             hmax = None
         if hmax is not None:
-            stmt = stmt.where(Sight.heat_score.is_not(None))
-            stmt = stmt.where(Sight.heat_score <= hmax)
+            stmt = stmt.where(CtripSight.heat_score.is_not(None))
+            stmt = stmt.where(CtripSight.heat_score <= hmax)
 
     if ignore_zero_comments:
-        stmt = stmt.where(func.coalesce(Sight.comment_count_all, 0) > 0)
+        stmt = stmt.where(func.coalesce(CtripSight.comment_count_all, 0) > 0)
 
     res = await db.execute(stmt)
     rows = res.all()
@@ -864,7 +873,7 @@ async def svc_sight_description_wordcloud(db: AsyncSession, *, sight_id: int, to
     except Exception as e:
         raise RuntimeError(f"jieba not available: {e}")
 
-    res = await db.execute(select(Sight.name, Sight.description).where(Sight.id == sight_id))
+    res = await db.execute(select(CtripSight.name, CtripSight.description).where(CtripSight.id == sight_id))
     row = res.first()
     if not row:
         raise KeyError("Sight not found")
@@ -940,7 +949,7 @@ async def svc_province_heat_map(
     cities = await svc_city_heat_summary(db, limit=100000, sort="hot_index", province=None)
 
     # 2) 省份全集（来自 cities 表）
-    res_all = await db.execute(select(City.city_name, City.province))
+    res_all = await db.execute(select(CtripSight.city_name, CtripSight.province).distinct())
     all_city_rows = res_all.all()
 
     # 3) baseline（确定性 20~50）

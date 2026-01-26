@@ -1,247 +1,409 @@
-import React, { useState, useEffect } from 'react';
-import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, Legend, ResponsiveContainer,
-  PieChart, Pie, Cell, ScatterChart, Scatter, ZAxis
-} from 'recharts';
-import { MapPin, TrendingUp, DollarSign, MessageSquare, Star, Activity } from 'lucide-react';
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>二手交易流程图生成器</title>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: 'Calibri', 'Segoe UI', sans-serif; }
+        .canvas-container { 
+            background-color: #f8f9fa;
+        }
+        /* Word Style Shadow */
+        .node-shadow {
+            filter: drop-shadow(2px 2px 2px rgba(0,0,0,0.15));
+        }
+        .node text {
+            font-family: 'Calibri', sans-serif;
+            fill: #000000;
+            font-weight: normal;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
 
-// --- 模拟后端 API 返回的数据 ---
-// 在实际 Vue 项目中，这些数据通过 axios 从 FastAPI 获取
-const MOCK_API_DATA = {
-  stats: {
-    totalSights: 10245,
-    avgPrice: 68.5,
-    avgRating: 4.6,
-    totalComments: "120w+"
-  },
-  topSights: [
-    { name: "西湖风景名胜区", score: 9.85, price: 0, sentiment: 0.92, comments: 52000 },
-    { name: "灵隐寺", score: 9.20, price: 75, sentiment: 0.88, comments: 23000 },
-    { name: "杭州宋城", score: 8.95, price: 320, sentiment: 0.85, comments: 18000 },
-    { name: "西溪国家湿地公园", score: 8.70, price: 80, sentiment: 0.89, comments: 15000 },
-    { name: "千岛湖景区", score: 8.55, price: 130, sentiment: 0.75, comments: 12000 },
-    { name: "雷峰塔", score: 8.40, price: 40, sentiment: 0.82, comments: 9000 },
-    { name: "杭州野生动物世界", score: 8.10, price: 220, sentiment: 0.78, comments: 8500 },
-  ],
-  priceDist: [
-    { name: '免费', value: 2500 },
-    { name: '0-50元', value: 3000 },
-    { name: '50-100元', value: 2000 },
-    { name: '100-200元', value: 1500 },
-    { name: '200元+', value: 1245 },
-  ],
-  sentimentScatter: [
-    // x: price, y: sentiment, z: comment_volume
-    { x: 0, y: 0.95, z: 5000, name: '西湖' },
-    { x: 75, y: 0.88, z: 2300, name: '灵隐寺' },
-    { x: 320, y: 0.85, z: 1800, name: '宋城' },
-    { x: 130, y: 0.65, z: 1200, name: '千岛湖' }, // 价格高情感低
-    { x: 40, y: 0.82, z: 900, name: '雷峰塔' },
-    { x: 220, y: 0.78, z: 850, name: '野生动物' },
-    { x: 0, y: 0.90, z: 1500, name: '断桥残雪' },
-    { x: 15, y: 0.60, z: 200, name: '某小景点' },
-    { x: 180, y: 0.92, z: 600, name: '印象西湖' },
-    { x: 50, y: 0.45, z: 300, name: '避雷景点A' },
-  ]
-};
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
 
-const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8'];
+        // --- 初始数据定义 (严格7层结构) ---
+        // Y轴坐标：每层间隔 140px
+        // L1: 80, L2: 220, L3: 360, L4: 500, L5: 640, L6: 780, L7: 920
+        const initialNodes = [
+            // Layer 1
+            { id: 'start', type: 'terminator', x: 400, y: 80, label: '开始', details: '' },
+            
+            // Layer 2
+            { id: 'login', type: 'process', x: 400, y: 200, label: '用户注册/登录', details: '账号密码认证\n会话建立' },
+            
+            // Layer 3
+            { id: 'browse', type: 'process', x: 400, y: 320, label: '浏览商品', details: '首页推荐\n搜索筛选\n商品详情' },
+            
+            // Layer 4 (Decision)
+            { id: 'decision', type: 'decision', x: 400, y: 440, label: '是否购买?', details: '评估成色/价格/信用' },
+            
+            // Layer 5
+            { id: 'payment', type: 'process', x: 400, y: 560, label: '支付订单', details: '提交订单\n支付处理\n资金托管' },
+            
+            // Layer 6
+            { id: 'fulfillment', type: 'process', x: 400, y: 680, label: '发货与收货', details: '卖家发货\n物流追踪\n买家确认' },
+            
+            // Layer 7
+            { id: 'end', type: 'terminator', x: 400, y: 800, label: '结束', details: '交易完成/评价' },
 
-function Dashboard() {
-  const [loading, setLoading] = useState(true);
-  const [data, setData] = useState(null);
+            // --- 分支节点 (Side Columns) ---
+            // 放在右侧列 (X=650)
+            { id: 'continue_browse', type: 'process', x: 650, y: 320, label: '继续浏览', details: '放弃当前商品，查看其他' },
+            { id: 'order_cancel', type: 'process', x: 650, y: 560, label: '取消/失败', details: '支付失败或主动取消' }
+        ];
 
-  useEffect(() => {
-    // 模拟数据加载延迟
-    setTimeout(() => {
-      setData(MOCK_API_DATA);
-      setLoading(false);
-    }, 800);
-  }, []);
+        const initialEdges = [
+            // Main Flow
+            { source: 'start', target: 'login' },
+            { source: 'login', target: 'browse' },
+            { source: 'browse', target: 'decision' },
+            
+            // Decision -> Yes
+            { source: 'decision', target: 'payment', label: '是' },
+            
+            // Decision -> No (Branch)
+            { source: 'decision', target: 'continue_browse', label: '否', type: 'step-right-up' },
+            { source: 'continue_browse', target: 'browse', label: '', type: 'step-left' }, // Loop back
+            
+            // Payment
+            { source: 'payment', target: 'fulfillment', label: '成功' },
+            { source: 'payment', target: 'order_cancel', label: '失败/取消', type: 'step-right' },
+            { source: 'order_cancel', target: 'end', type: 'step-down-merge' }, // Merge to end
+            
+            // Fulfillment
+            { source: 'fulfillment', target: 'end', label: '完成' }
+        ];
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-screen bg-slate-900 text-white">
-        <div className="text-xl animate-pulse">正在加载携程数据分析系统...</div>
-      </div>
-    );
-  }
+        // --- 管理员端流程图（严格7层结构） ---
+        // L1: 80, L2: 200, L3: 320, L4: 440, L5: 560, L6: 680, L7: 800
+        const adminNodes = [
+            { id: 'start', type: 'terminator', x: 400, y: 80, label: '开始', details: '' },
 
-  return (
-    <div className="min-h-screen bg-slate-900 text-slate-100 p-6 font-sans">
-      {/* Header */}
-      <header className="mb-8 flex justify-between items-center border-b border-slate-700 pb-4">
-        <div>
-          <h1 className="text-3xl font-bold text-blue-400 flex items-center gap-3">
-            <Activity className="w-8 h-8" />
-            携程旅游数据分析系统 - 杭州站
-          </h1>
-          <p className="text-slate-400 mt-1 text-sm">基于 Python 3.11 & FastAPI | 数据源: Ctrip.com</p>
-        </div>
-        <div className="text-right">
-          <div className="text-sm text-slate-400">当前时间</div>
-          <div className="text-xl font-mono text-emerald-400">2026-01-09</div>
-        </div>
-      </header>
+            { id: 'admin_login', type: 'process', x: 400, y: 200, label: '管理员登录', details: '账号密码认证\n获取管理权限' },
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-        <KpiCard
-          title="景点总数"
-          value={data.stats.totalSights.toLocaleString()}
-          icon={<MapPin className="w-6 h-6 text-blue-500" />}
-          trend="+12 本周新增"
-        />
-        <KpiCard
-          title="平均门票价格"
-          value={`¥${data.stats.avgPrice}`}
-          icon={<DollarSign className="w-6 h-6 text-emerald-500" />}
-          trend="同比持平"
-        />
-        <KpiCard
-          title="平均评分"
-          value={data.stats.avgRating}
-          icon={<Star className="w-6 h-6 text-yellow-500" />}
-          trend="4.8 (西湖区最高)"
-        />
-        <KpiCard
-          title="累计评论量"
-          value={data.stats.totalComments}
-          icon={<MessageSquare className="w-6 h-6 text-purple-500" />}
-          trend="活跃度高"
-        />
-      </div>
+            { id: 'dashboard', type: 'process', x: 400, y: 320, label: '进入控制台总览', details: '统计概览\n快捷入口' },
 
-      {/* Main Charts Area */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+            { id: 'review_list', type: 'process', x: 400, y: 440, label: '查看待审核商品', details: '筛选待审核列表\n查看详情' },
 
-        {/* Left Column: Top Sights Table */}
-        <div className="lg:col-span-1 bg-slate-800 rounded-xl p-6 border border-slate-700 shadow-lg">
-          <h2 className="text-xl font-bold mb-4 flex items-center gap-2 text-white">
-            <TrendingUp className="w-5 h-5 text-red-400" />
-            热门景点排行榜 (Top 7)
-          </h2>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left text-slate-300">
-              <thead className="text-xs text-slate-400 uppercase bg-slate-700/50">
-                <tr>
-                  <th className="px-3 py-3">排名</th>
-                  <th className="px-3 py-3">景点名称</th>
-                  <th className="px-3 py-3 text-right">综合热度</th>
-                  <th className="px-3 py-3 text-right">情感分</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.topSights.map((sight, index) => (
-                  <tr key={index} className="border-b border-slate-700 hover:bg-slate-700/30 transition-colors">
-                    <td className="px-3 py-4 font-medium">
-                      <span className={`inline-flex items-center justify-center w-6 h-6 rounded-full ${index < 3 ? 'bg-amber-500/20 text-amber-500' : 'bg-slate-600 text-slate-300'}`}>
-                        {index + 1}
-                      </span>
-                    </td>
-                    <td className="px-3 py-4 font-medium text-white">{sight.name}</td>
-                    <td className="px-3 py-4 text-right font-bold text-blue-400">{sight.score}</td>
-                    <td className="px-3 py-4 text-right">
-                      <span className={`px-2 py-1 rounded text-xs ${sight.sentiment > 0.8 ? 'bg-emerald-500/20 text-emerald-400' : 'bg-yellow-500/20 text-yellow-400'}`}>
-                        {(sight.sentiment * 100).toFixed(0)}%
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+            { id: 'review_decision', type: 'decision', x: 400, y: 560, label: '审核是否通过?', details: '信息完整性\n合规性判断' },
 
-        {/* Right Column: Charts */}
-        <div className="lg:col-span-2 grid grid-cols-1 gap-6">
+            { id: 'approve', type: 'process', x: 400, y: 680, label: '审核通过并上架', details: '更新状态为 on_sale' },
 
-          {/* Chart 1: Price vs Sentiment Scatter */}
-          <div className="bg-slate-800 rounded-xl p-6 border border-slate-700 shadow-lg">
-            <h2 className="text-xl font-bold mb-2 text-white">价格与游客满意度(情感)分析</h2>
-            <p className="text-xs text-slate-400 mb-4">X轴: 价格(元) | Y轴: 情感得分(0-1) | 圆圈大小: 评论量</p>
-            <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <ScatterChart margin={{ top: 20, right: 20, bottom: 20, left: 20 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
-                  <XAxis type="number" dataKey="x" name="价格" unit="元" stroke="#94a3b8" />
-                  <YAxis type="number" dataKey="y" name="情感得分" unit="" stroke="#94a3b8" domain={[0, 1]} />
-                  <ZAxis type="number" dataKey="z" range={[50, 400]} name="评论量" />
-                  <RechartsTooltip
-                    cursor={{ strokeDasharray: '3 3' }}
-                    contentStyle={{ backgroundColor: '#1e293b', borderColor: '#334155', color: '#f1f5f9' }}
-                  />
-                  <Scatter name="景点" data={data.sentimentScatter} fill="#8884d8">
-                    {data.sentimentScatter.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.y > 0.8 ? '#34d399' : (entry.y < 0.6 ? '#f87171' : '#fbbf24')} />
-                    ))}
-                  </Scatter>
-                </ScatterChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
+            { id: 'end', type: 'terminator', x: 400, y: 800, label: '结束', details: '返回列表/继续审核' },
 
-          {/* Chart 2: Price Distribution */}
-          <div className="bg-slate-800 rounded-xl p-6 border border-slate-700 shadow-lg">
-            <h2 className="text-xl font-bold mb-4 text-white">杭州景点门票价格区间分布</h2>
-            <div className="h-64 w-full flex">
-               <div className="w-1/2 h-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={data.priceDist}
-                        cx="50%"
-                        cy="50%"
-                        innerRadius={60}
-                        outerRadius={80}
-                        paddingAngle={5}
-                        dataKey="value"
-                      >
-                        {data.priceDist.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                        ))}
-                      </Pie>
-                      <RechartsTooltip contentStyle={{ backgroundColor: '#1e293b', borderColor: '#334155', color: '#f1f5f9' }} />
-                    </PieChart>
-                  </ResponsiveContainer>
-               </div>
-               <div className="w-1/2 h-full flex flex-col justify-center space-y-3">
-                  {data.priceDist.map((item, index) => (
-                    <div key={index} className="flex items-center justify-between pr-8">
-                      <div className="flex items-center gap-2">
-                        <div className="w-3 h-3 rounded-full" style={{ backgroundColor: COLORS[index % COLORS.length] }}></div>
-                        <span className="text-sm text-slate-300">{item.name}</span>
-                      </div>
-                      <span className="text-sm font-bold text-slate-100">{item.value}</span>
+            // 右侧分支：驳回
+            { id: 'reject', type: 'process', x: 650, y: 680, label: '驳回并填写原因', details: '更新状态为 rejected' }
+        ];
+
+        const adminEdges = [
+            { source: 'start', target: 'admin_login' },
+            { source: 'admin_login', target: 'dashboard' },
+            { source: 'dashboard', target: 'review_list' },
+            { source: 'review_list', target: 'review_decision' },
+
+            // 通过
+            { source: 'review_decision', target: 'approve', label: '通过' },
+            { source: 'approve', target: 'end', label: '完成' },
+
+            // 驳回分支
+            { source: 'review_decision', target: 'reject', label: '驳回', type: 'step-right' },
+            { source: 'reject', target: 'end', type: 'step-down-merge' }
+        ];
+
+        // --- 组件 ---
+
+        const ArrowMarker = ({ color }) => (
+            <marker id="arrow" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+                <polygon points="0 0, 10 3.5, 0 7" fill={color} />
+            </marker>
+        );
+
+        function App() {
+            const [flowType, setFlowType] = useState('user'); // user | admin
+            const [nodes, setNodes] = useState(initialNodes);
+            const [edges, setEdges] = useState(initialEdges);
+            const [selectedNodeId, setSelectedNodeId] = useState(null);
+            const [draggingId, setDraggingId] = useState(null);
+            const [offset, setOffset] = useState({ x: 0, y: 0 });
+            const svgRef = useRef(null);
+
+            // 拖拽逻辑
+            const handleMouseDown = (e, id) => {
+                e.stopPropagation();
+                const node = nodes.find(n => n.id === id);
+                const svgRect = svgRef.current.getBoundingClientRect();
+                const mouseX = e.clientX - svgRect.left;
+                const mouseY = e.clientY - svgRect.top;
+                setOffset({ x: mouseX - node.x, y: mouseY - node.y });
+                setDraggingId(id);
+                setSelectedNodeId(id);
+            };
+
+            const handleMouseMove = (e) => {
+                if (!draggingId) return;
+                const svgRect = svgRef.current.getBoundingClientRect();
+                const x = e.clientX - svgRect.left - offset.x;
+                const y = e.clientY - svgRect.top - offset.y;
+
+                // 吸附对齐 (Snap to grid 20px)
+                const snappedX = Math.round(x / 20) * 20;
+                const snappedY = Math.round(y / 20) * 20;
+
+                setNodes(nodes.map(n => n.id === draggingId ? { ...n, x: snappedX, y: snappedY } : n));
+            };
+
+            const handleMouseUp = () => {
+                setDraggingId(null);
+            };
+
+            const updateNode = (id, field, value) => {
+                setNodes(nodes.map(n => n.id === id ? { ...n, [field]: value } : n));
+            };
+
+            const switchFlow = (type) => {
+                setFlowType(type);
+                setSelectedNodeId(null);
+                setDraggingId(null);
+                if (type === 'admin') {
+                    setNodes(adminNodes);
+                    setEdges(adminEdges);
+                } else {
+                    setNodes(initialNodes);
+                    setEdges(initialEdges);
+                }
+            };
+
+            // --- 正交连线算法 (Simplified for Word Style) ---
+            const getPath = (source, target, type) => {
+                const sx = source.x;
+                const sy = source.y + (source.type === 'decision' ? 40 : 25); // Bottom
+                const tx = target.x;
+                const ty = target.y - (target.type === 'decision' ? 40 : 25); // Top
+
+                // 1. 垂直直线 (Standard Flow)
+                if (Math.abs(sx - tx) < 5) {
+                    return `M ${sx} ${sy} L ${tx} ${ty}`;
+                }
+
+                // 2. 右侧分支 (Step Right)
+                if (type === 'step-right') {
+                    // 从右侧出 -> 连到目标左侧
+                    const sRightX = source.x + (source.type === 'decision' ? 80 : 90);
+                    const sY = source.y;
+                    const tLeftX = target.x - (target.type === 'decision' ? 80 : 90);
+
+                    return `M ${sRightX} ${sY} L ${tLeftX} ${target.y}`;
+                }
+
+                // 3. 右上回环 (Step Right Up)
+                if (type === 'step-right-up') {
+                    const sRightX = source.x + 80; // Decision right
+                    const sY = source.y;
+                    return `M ${sRightX} ${sY} L ${target.x} ${sY} L ${target.x} ${target.y + 25}`;
+                }
+
+                // 4. 左侧回连 (Step Left)
+                if (type === 'step-left') {
+                    const sLeftX = source.x - 90;
+                    return `M ${sLeftX} ${source.y} L ${target.x + 90} ${target.y}`;
+                }
+
+                // 5. 向下合并 (Step Down Merge)
+                if (type === 'step-down-merge') {
+                    // 从底部出 -> 连到目标右侧
+                    return `M ${sx} ${sy} L ${sx} ${target.y} L ${target.x + (target.type === 'terminator' ? 60 : 90)} ${target.y}`;
+                }
+
+                // Default orthogonal
+                const midY = (sy + ty) / 2;
+                return `M ${sx} ${sy} L ${sx} ${midY} L ${tx} ${midY} L ${tx} ${ty}`;
+            };
+
+            const getLabelPos = (source, target, type) => {
+                if (type === 'step-right') {
+                     return { x: (source.x + target.x) / 2, y: source.y - 10 };
+                }
+                if (type === 'step-right-up') {
+                    return { x: source.x + 100, y: source.y - 10 };
+                }
+                return { x: (source.x + target.x) / 2 + 5, y: (source.y + target.y) / 2 };
+            };
+
+            const selectedNode = nodes.find(n => n.id === selectedNodeId);
+
+            return (
+                <div className="flex h-screen w-full" onMouseMove={handleMouseMove} onMouseUp={handleMouseUp}>
+                    {/* 左侧配置面板 */}
+                    <div className="w-80 bg-white border-r shadow-lg flex flex-col z-10">
+                        <div className="p-4 border-b bg-gray-50">
+                            <h1 className="text-lg text-gray-800">Word 风格流程图</h1>
+                            <p className="text-xs text-gray-500 mt-1">严格 7 层结构（直线/直角折线）</p>
+
+                            <div className="mt-3">
+                                <label className="block text-xs text-gray-500 mb-1">流程图类型</label>
+                                <select
+                                    className="w-full border rounded p-2 text-sm bg-white"
+                                    value={flowType}
+                                    onChange={(e) => switchFlow(e.target.value)}
+                                >
+                                    <option value="user">普通用户端流程图</option>
+                                    <option value="admin">管理员端流程图</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div className="flex-1 overflow-y-auto p-4">
+                            {selectedNode ? (
+                                <div>
+                                    <h3 className="text-gray-700 mb-4 pb-2 border-b">编辑节点</h3>
+                                    
+                                    <div className="mb-4">
+                                        <label className="block text-xs font-bold text-gray-500 mb-1">标题</label>
+                                        <input 
+                                            className="w-full border rounded p-2 text-sm"
+                                            value={selectedNode.label}
+                                            onChange={e => updateNode(selectedNode.id, 'label', e.target.value)}
+                                        />
+                                    </div>
+
+                                    <div className="mb-4">
+                                        <label className="block text-xs font-bold text-gray-500 mb-1">类型</label>
+                                        <select 
+                                            className="w-full border rounded p-2 text-sm bg-white"
+                                            value={selectedNode.type}
+                                            onChange={e => updateNode(selectedNode.id, 'type', e.target.value)}
+                                        >
+                                            <option value="terminator">起止框 (圆角矩形)</option>
+                                            <option value="process">处理框 (矩形)</option>
+                                            <option value="decision">判断框 (菱形)</option>
+                                        </select>
+                                    </div>
+
+                                    <div className="mb-4">
+                                        <label className="block text-xs font-bold text-gray-500 mb-1">备注 (仅在此显示)</label>
+                                        <textarea 
+                                            className="w-full border rounded p-2 text-sm h-32 font-mono bg-gray-50"
+                                            value={selectedNode.details}
+                                            onChange={e => updateNode(selectedNode.id, 'details', e.target.value)}
+                                        />
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="text-center text-gray-400 mt-10">
+                                    <p>选中节点以编辑</p>
+                                </div>
+                            )}
+                        </div>
                     </div>
-                  ))}
-               </div>
-            </div>
-          </div>
 
-        </div>
-      </div>
-    </div>
-  );
-}
+                    {/* 右侧画布 */}
+                    <div className="flex-1 bg-gray-100 overflow-auto canvas-container relative flex justify-center">
+                        <svg 
+                            ref={svgRef}
+                            width="900" 
+                            height="1100"
+                            className="bg-white shadow-xl my-10"
+                            onMouseDown={() => setSelectedNodeId(null)}
+                        >
+                            <defs>
+                                <ArrowMarker color="#000000" />
+                            </defs>
 
-function KpiCard({ title, value, icon, trend }) {
-  return (
-    <div className="bg-slate-800 rounded-xl p-6 border border-slate-700 shadow-lg hover:border-slate-600 transition-colors">
-      <div className="flex justify-between items-start mb-4">
-        <div>
-          <p className="text-slate-400 text-sm font-medium">{title}</p>
-          <h3 className="text-2xl font-bold text-white mt-1">{value}</h3>
-        </div>
-        <div className="p-2 bg-slate-700/50 rounded-lg">
-          {icon}
-        </div>
-      </div>
-      <div className="text-xs text-slate-400 flex items-center gap-1">
-        <span className="text-emerald-400 bg-emerald-400/10 px-1.5 py-0.5 rounded">{trend}</span>
-      </div>
-    </div>
-  );
-}
+                            {/* 连线 */}
+                            {edges.map((edge, i) => {
+                                const s = nodes.find(n => n.id === edge.source);
+                                const t = nodes.find(n => n.id === edge.target);
+                                if (!s || !t) return null;
+                                const path = getPath(s, t, edge.type);
+                                const labelPos = getLabelPos(s, t, edge.type);
+                                
+                                return (
+                                    <g key={i}>
+                                        <path d={path} stroke="#000000" strokeWidth="1.5" fill="none" markerEnd="url(#arrow)" />
+                                        {edge.label && (
+                                            <g>
+                                                <rect x={labelPos.x - (edge.label.length * 6)} y={labelPos.y - 10} width={edge.label.length * 12 + 10} height="20" fill="white" />
+                                                <text x={labelPos.x} y={labelPos.y + 5} fontSize="12" fill="#000000" textAnchor="middle">
+                                                    {edge.label}
+                                                </text>
+                                            </g>
+                                        )}
+                                    </g>
+                                );
+                            })}
 
-export default Dashboard;
+                            {/* 节点 */}
+                            {nodes.map(node => {
+                                const isSelected = selectedNodeId === node.id;
+                                const width = 180;
+                                const height = 50;
+                                
+                                // Word Style Colors
+                                const fill = "#FFFFFF"; // White
+                                const stroke = "#000000"; // Black
+                                
+                                return (
+                                    <g 
+                                        key={node.id} 
+                                        className={`node ${isSelected ? 'node-selected' : ''} node-shadow`}
+                                        onMouseDown={(e) => handleMouseDown(e, node.id)}
+                                        style={{ transition: 'transform 0.1s' }}
+                                    >
+                                        {/* 形状渲染 - Word Style */}
+                                        {node.type === 'terminator' && (
+                                            <rect x={node.x - 60} y={node.y - 25} width="120" height="50" rx="25" fill={fill} stroke={stroke} strokeWidth="1.5" />
+                                        )}
+                                        {node.type === 'process' && (
+                                            <rect x={node.x - width/2} y={node.y - height/2} width={width} height={height} fill={fill} stroke={stroke} strokeWidth="1.5" />
+                                        )}
+                                        {node.type === 'decision' && (
+                                            <path d={`M ${node.x} ${node.y-40} L ${node.x+80} ${node.y} L ${node.x} ${node.y+40} L ${node.x-80} ${node.y} Z`} fill={fill} stroke={stroke} strokeWidth="1.5" />
+                                        )}
+
+                                        {/* 文本渲染 */}
+                                        <text 
+                                            x={node.x} 
+                                            y={node.y} 
+                                            textAnchor="middle" 
+                                            dominantBaseline="middle" 
+                                            fontSize="14" 
+                                            className="pointer-events-none"
+                                        >
+                                            {node.label}
+                                        </text>
+                                        
+                                        {/* 选中框 */}
+                                        {isSelected && (
+                                            <rect 
+                                                x={node.type === 'terminator' ? node.x - 65 : (node.type === 'decision' ? node.x - 85 : node.x - width/2 - 5)} 
+                                                y={node.type === 'decision' ? node.y - 45 : node.y - height/2 - 5}
+                                                width={node.type === 'terminator' ? 130 : (node.type === 'decision' ? 170 : width + 10)} 
+                                                height={node.type === 'decision' ? 90 : height + 10} 
+                                                fill="none" 
+                                                stroke="#ff9800" 
+                                                strokeWidth="1" 
+                                                strokeDasharray="4 4"
+                                            />
+                                        )}
+                                    </g>
+                                );
+                            })}
+                        </svg>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
